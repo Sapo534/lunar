@@ -21,6 +21,10 @@ Flickable {
     property var pending: null          // { profile, node, name }
     property var latency: ({})          // node id -> { state, ms }
     property bool checking: false
+    property bool speedTesting: false
+    property string speedText: ""
+    property string speedFor: ""
+    property string speedState: ""
     property bool busy: false
     property string message: ""
     property string serviceState: "unknown"
@@ -60,6 +64,31 @@ Flickable {
 
     function isPendingNode(profileId, nodeId) {
         return pending !== null && pending.profile === profileId && pending.node === nodeId
+    }
+
+    function nodeName(profileId, nodeId) {
+        for (const profile of profiles)
+            if (profile.id === profileId)
+                for (const node of profile.nodes)
+                    if (node.id === nodeId)
+                        return node.name
+        return nodeId
+    }
+
+    function speedTest() {
+        if (speedTesting || checking || busy) return
+        const target = pending !== null ? pending : activeSel
+        if (target === null) {
+            message = "SELECT A SERVER FIRST"
+            return
+        }
+        speedFor = target.name ?? nodeName(target.profile, target.node)
+        speedText = ""
+        speedState = ""
+        speedTesting = true
+        message = ""
+        speedProc.command = [bin + "xray-servers", "speedtest", target.profile, target.node]
+        speedProc.running = true
     }
 
     function checkAll() {
@@ -266,6 +295,38 @@ Flickable {
         }
     }
 
+    Process {
+        id: speedProc
+        command: []
+        stderr: StdioCollector { id: speedErr }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const result = JSON.parse(text)
+                    if (result.name) page.speedFor = result.name
+                    if (result.state === "OK") {
+                        const down = Number(result.down_mbps ?? 0).toFixed(1)
+                        const up = Number(result.up_mbps ?? 0).toFixed(1)
+                        const sample = (result.down_partial || result.up_partial) ? " · 8s sample" : ""
+                        page.speedText = "↓ " + down + " Mbps   ↑ " + up + " Mbps" + sample
+                        page.speedState = "OK"
+                    } else {
+                        page.speedText = result.state + (result.stage ? " · " + result.stage : "")
+                        page.speedState = result.state
+                    }
+                } catch (error) {
+                    page.speedText = "PARSE ERROR"
+                    page.speedState = "ERROR"
+                }
+            }
+        }
+        onExited: function(code) {
+            page.speedTesting = false
+            if (code !== 0 && page.speedText === "")
+                page.message = "SPEEDTEST ERROR · " + (speedErr.text.trim() || ("exit " + code))
+        }
+    }
+
     Timer { interval: 3000; repeat: true; running: page.active; onTriggered: page.reloadStatus() }
     Timer { interval: 15000; repeat: true; running: page.active; onTriggered: page.reloadBypass() }
     Timer { id: settle; interval: 900; onTriggered: { page.reloadServers(); page.reloadStatus() } }
@@ -278,6 +339,11 @@ Flickable {
         interval: 180000
         running: page.checking
         onTriggered: { page.checking = false; page.message = "CHECK ERROR · timed out" }
+    }
+    Timer {
+        interval: 180000
+        running: page.speedTesting
+        onTriggered: { page.speedTesting = false; page.message = "SPEEDTEST ERROR · timed out" }
     }
 
     ColumnLayout {
@@ -298,6 +364,7 @@ Flickable {
             Item { Layout.fillWidth: true }
             Btn { label: page.busy ? "…" : "REFRESH"; onClicked: page.refreshSubscriptions() }
             Btn { label: page.checking ? "CHECKING…" : "CHECK ALL"; onClicked: page.checkAll() }
+            Btn { label: page.speedTesting ? "SPEED…" : "SPEED"; onClicked: page.speedTest() }
         }
 
         Text {
@@ -306,6 +373,19 @@ Flickable {
             visible: page.message !== ""
             text: page.message
             color: page.message.startsWith("ERROR") || page.message.endsWith("FAILED") ? "#e08a8a" : "#8fbf8f"
+            font.family: "monospace"
+            font.pixelSize: 9
+        }
+
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: page.speedTesting || page.speedText !== ""
+            text: page.speedTesting
+                ? "SPEED · " + page.speedFor + " · testing…"
+                : "SPEED · " + page.speedFor + " · " + page.speedText
+            color: page.speedTesting ? "#999999"
+                 : page.speedState === "OK" ? "#8fbf8f" : "#c9a86a"
             font.family: "monospace"
             font.pixelSize: 9
         }

@@ -115,6 +115,18 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if results else 1
 
 
+def cmd_speedtest(args: argparse.Namespace) -> int:
+    result = core.speedtest_node(
+        args.profile,
+        args.node,
+        down_mb=args.down_mb,
+        up_mb=args.up_mb,
+        seconds=args.seconds,
+    )
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -161,6 +173,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--timeout", type=int, default=5)
     p_check.add_argument("--json-lines", action="store_true")
     p_check.set_defaults(func=cmd_check)
+
+    p_speed = sub.add_parser(
+        "speedtest", help="measure download/upload through a node"
+    )
+    p_speed.add_argument("profile")
+    p_speed.add_argument("node")
+    p_speed.add_argument("--down-mb", type=float, default=25)
+    p_speed.add_argument("--up-mb", type=float, default=5)
+    p_speed.add_argument("--seconds", type=int, default=8)
+    p_speed.set_defaults(func=cmd_speedtest)
 
     return parser
 

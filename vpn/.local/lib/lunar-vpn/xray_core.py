@@ -962,3 +962,177 @@ def check_nodes(
             if on_result:
                 on_result(item)
     return results
+
+
+# ------------------------------------------------------------------ speedtest
+
+
+SPEED_DOWN = "https://speed.cloudflare.com/__down?bytes={bytes}"
+SPEED_UP = "https://speed.cloudflare.com/__up"
+
+
+def _curl_measure(
+    curl_bin: str,
+    port: int,
+    url: str,
+    timeout: int,
+    payload: bytes | None = None,
+) -> dict:
+    args = [
+        curl_bin,
+        "--socks5-hostname",
+        f"127.0.0.1:{port}",
+        "--connect-timeout",
+        "10",
+        "--max-time",
+        str(timeout),
+        "-sS",
+        "-o",
+        "/dev/null",
+        "-w",
+        "%{size_download} %{size_upload} %{time_total}",
+    ]
+    if payload is not None:
+        args += ["--data-binary", "@-"]
+    args.append(url)
+
+    process = subprocess.run(args, input=payload, capture_output=True)
+    parts = process.stdout.decode(errors="replace").split()
+    try:
+        downloaded = int(parts[0])
+        uploaded = int(parts[1])
+        seconds = float(parts[2])
+    except (IndexError, ValueError):
+        downloaded = uploaded = 0
+        seconds = 0.0
+    return {
+        "rc": process.returncode,
+        "downloaded": downloaded,
+        "uploaded": uploaded,
+        "seconds": seconds,
+        "error": process.stderr.decode(errors="replace").strip()[:200],
+    }
+
+
+def _mbps(size: int, seconds: float) -> float:
+    if seconds <= 0 or size <= 0:
+        return 0.0
+    return round(size * 8 / seconds / 1_000_000, 1)
+
+
+def speedtest_node(
+    profile_id: str,
+    node_id: str,
+    down_mb: float = 25,
+    up_mb: float = 5,
+    seconds: int = 8,
+) -> dict:
+    """Measure download/upload through a temporary Xray SOCKS tunnel.
+
+    Each phase runs for at most ``seconds`` seconds; the size arguments are
+    caps, so the result is a short real-world throughput sample rather than a
+    multi-minute transfer.
+    """
+    state = load_state()
+    _, node = _find_node(state, profile_id, node_id)
+
+    xray_bin = shutil.which("xray")
+    curl_bin = shutil.which("curl")
+    result: dict = {
+        "profile": profile_id,
+        "id": node_id,
+        "name": node["name"],
+        "state": "ERROR",
+    }
+    if not xray_bin or not curl_bin:
+        result["error"] = "xray or curl not found"
+        return result
+
+    down_bytes = int(max(0.1, down_mb) * 1024 * 1024)
+    up_bytes = int(max(0, up_mb) * 1024 * 1024)
+    phase = max(2, seconds)
+
+    with tempfile.TemporaryDirectory(prefix="lunar-speed-") as tmp:
+        port = _free_port()
+        config = {
+            "log": {"loglevel": "warning"},
+            "inbounds": [
+                {
+                    "tag": "socks-in",
+                    "listen": "127.0.0.1",
+                    "port": port,
+                    "protocol": "socks",
+                    "settings": {"auth": "noauth", "udp": False},
+                }
+            ],
+            "outbounds": [make_outbound(node["uri"])[0]],
+        }
+        path = Path(tmp) / "config.json"
+        path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+        log_path = Path(tmp) / "xray.log"
+
+        with open(log_path, "w+", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                [xray_bin, "run", "-config", str(path)],
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+            try:
+                if not _wait_port(port, process, 5):
+                    result["state"] = "ERROR" if process.poll() is not None else "TIMEOUT"
+                    result["error"] = "xray failed to start"
+                    return result
+
+                down = _curl_measure(
+                    curl_bin,
+                    port,
+                    SPEED_DOWN.format(bytes=down_bytes),
+                    phase,
+                )
+                result["down_bytes"] = down["downloaded"]
+                result["down_seconds"] = round(down["seconds"], 3)
+                result["down_mbps"] = _mbps(down["downloaded"], down["seconds"])
+                result["down_partial"] = down["rc"] == 28
+                if down["rc"] not in (0, 28):
+                    result.update(
+                        {
+                            "state": "ERROR",
+                            "stage": "download",
+                            "error": down["error"] or f"curl exit {down['rc']}",
+                        }
+                    )
+                    return result
+                if down["rc"] == 28 and down["downloaded"] == 0:
+                    result.update({"state": "TIMEOUT", "stage": "download"})
+                    return result
+
+                if up_bytes > 0:
+                    up = _curl_measure(
+                        curl_bin,
+                        port,
+                        SPEED_UP,
+                        phase,
+                        payload=b"\0" * up_bytes,
+                    )
+                    result["up_bytes"] = up["uploaded"]
+                    result["up_seconds"] = round(up["seconds"], 3)
+                    result["up_mbps"] = _mbps(up["uploaded"], up["seconds"])
+                    result["up_partial"] = up["rc"] == 28
+                    if up["rc"] not in (0, 28):
+                        result.update(
+                            {
+                                "state": "ERROR",
+                                "stage": "upload",
+                                "error": up["error"] or f"curl exit {up['rc']}",
+                            }
+                        )
+                        return result
+                    if up["rc"] == 28 and up["uploaded"] == 0:
+                        result.update({"state": "TIMEOUT", "stage": "upload"})
+                        return result
+
+                result["state"] = "OK"
+                return result
+            finally:
+                _stop(process)
