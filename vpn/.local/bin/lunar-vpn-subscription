@@ -3,41 +3,19 @@
 
 import argparse
 import os
-import platform
-import re
 import sys
 import tempfile
-import uuid
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path.home() / ".local/lib/lunar-vpn"))
+
+import xray_core as core  # noqa: E402
 
 BASE = Path.home() / ".config" / "lunar-vpn"
 DATA = Path.home() / ".local" / "share" / "lunar-vpn"
-HWID_FILE = DATA / "hwid"
 URL_FILE = BASE / "subscription-url"
 SUB_FILE = DATA / "subscription.txt"
-
-
-def get_hwid() -> str:
-    DATA.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(DATA, 0o700)
-    except OSError:
-        pass
-
-    if HWID_FILE.exists():
-        value = HWID_FILE.read_text(encoding="ascii").strip()
-        if re.fullmatch(r"[A-Za-z0-9=-]{10,64}", value):
-            return value
-        raise RuntimeError(f"Invalid HWID file: {HWID_FILE}")
-
-    # 32 hex characters; stable across reboots and valid for common HWID panels.
-    value = uuid.uuid4().hex
-    fd = os.open(HWID_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write(value + "\n")
-    return value
 
 
 def fetch() -> None:
@@ -50,32 +28,8 @@ def fetch() -> None:
     if not url.startswith("https://"):
         raise RuntimeError("Only HTTPS subscription URLs are accepted.")
 
-    hwid = get_hwid()
-    headers = {
-        "User-Agent": "Lunar-VPN/0.1",
-        "x-hwid": hwid,
-        "x-device-os": "Linux",
-        "x-ver-os": platform.release(),
-        "x-device-model": "Linux Desktop",
-    }
-    request = Request(url, headers=headers, method="GET")
-
-    try:
-        with urlopen(request, timeout=30) as response:
-            body = response.read(2 * 1024 * 1024 + 1)
-            if len(body) > 2 * 1024 * 1024:
-                raise RuntimeError("Subscription response exceeds 2 MiB.")
-            if not body.strip():
-                raise RuntimeError("Subscription server returned an empty response.")
-            if response.status != 200:
-                raise RuntimeError(
-                    f"Subscription server returned HTTP {response.status}."
-                )
-    except HTTPError as e:
-        # Do not dump response body: it may contain account or subscription details.
-        raise RuntimeError(f"Subscription request failed: HTTP {e.code}.") from None
-    except URLError as e:
-        raise RuntimeError(f"Subscription request failed: {e.reason}.") from None
+    hwid = core.get_hwid()
+    body = core.fetch_subscription(url)
 
     DATA.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".subscription-", dir=DATA)
@@ -111,7 +65,7 @@ def main() -> int:
 
     try:
         if args.show_hwid:
-            print(get_hwid())
+            print(core.get_hwid())
         elif args.fetch:
             fetch()
         else:

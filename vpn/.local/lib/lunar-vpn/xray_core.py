@@ -1,0 +1,964 @@
+"""Shared Xray/VLESS helpers for Lunar VPN.
+
+Secrets (VLESS links, subscription URLs, UUIDs) live only in 0600 files and are
+never returned by the public ``list`` view used by the Quickshell UI.
+"""
+
+from __future__ import annotations
+
+import base64
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.request import Request, urlopen
+
+HOME = Path.home()
+CONFIG = HOME / ".config/xray/config.json"
+TEMPLATE = HOME / ".config/xray/template.json"
+SERVERS = HOME / ".config/xray/servers.json"
+LOCK_FILE = HOME / ".config/xray/.servers.lock"
+
+LEGACY_SUB_URL = HOME / ".config/lunar-vpn/subscription-url"
+LEGACY_SUB = HOME / ".local/share/lunar-vpn/subscription.txt"
+HWID_FILE = HOME / ".local/share/lunar-vpn/hwid"
+
+SUBSCRIPTION_LIMIT = 2 * 1024 * 1024
+DEFAULT_PROBE = "https://cp.cloudflare.com/generate_204"
+
+
+# ---------------------------------------------------------------- file helpers
+
+
+@contextmanager
+def locked():
+    """Serialize read-modify-write access to servers.json."""
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCK_FILE, "a+") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _write_json(path: Path, data: object) -> None:
+    _atomic_write(
+        path,
+        (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+# ------------------------------------------------------------- VLESS parsing
+
+
+def decode_subscription(raw: str) -> str:
+    """Return the text of a subscription, decoding base64 lists if needed."""
+    raw = raw.lstrip("\ufeff").strip()
+    if "vless://" in raw:
+        return raw
+    compact = re.sub(r"\s+", "", raw)
+    if not re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
+        return raw
+    try:
+        decoded = base64.urlsafe_b64decode(compact + "=" * (-len(compact) % 4)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return raw
+    return decoded if "vless://" in decoded else raw
+
+
+def extract_links(raw: str) -> list[str]:
+    text = decode_subscription(raw)
+    return list(
+        dict.fromkeys(
+            match.rstrip("),;]") for match in re.findall(r"vless://[^\s\"'<>]+", text)
+        )
+    )
+
+
+def read_subscription(path: Path) -> list[str]:
+    nodes = extract_links(path.read_text(encoding="utf-8-sig"))
+    if not nodes:
+        raise ValueError(f"No vless:// links found in {path}")
+    return nodes
+
+
+def qvalue(query: dict, *keys: str, default: str = "") -> str:
+    for key in keys:
+        values = query.get(key)
+        if values and values[0]:
+            return values[0]
+    return default
+
+
+def make_outbound(uri: str) -> tuple[dict, str]:
+    parsed = urlsplit(uri)
+    if parsed.scheme != "vless" or not parsed.hostname or not parsed.username:
+        raise ValueError("Invalid VLESS URI")
+    if not parsed.port:
+        raise ValueError("VLESS URI has no port")
+
+    q = parse_qs(parsed.query, keep_blank_values=True)
+
+    security = qvalue(q, "security", default="none").lower()
+    network = qvalue(q, "type", "network", default="tcp").lower()
+
+    user = {
+        "id": unquote(parsed.username),
+        "encryption": qvalue(q, "encryption", default="none"),
+    }
+
+    flow = qvalue(q, "flow")
+    if flow:
+        user["flow"] = flow
+
+    stream: dict = {"network": network, "security": security}
+
+    if security == "tls":
+        tls: dict = {"allowInsecure": False}
+        for target, keys in (
+            ("serverName", ("sni", "servername", "serverName")),
+            ("fingerprint", ("fp", "fingerprint")),
+        ):
+            value = qvalue(q, *keys)
+            if value:
+                tls[target] = value
+        alpn = qvalue(q, "alpn")
+        if alpn:
+            tls["alpn"] = [item.strip() for item in alpn.split(",") if item.strip()]
+        stream["tlsSettings"] = tls
+
+    elif security == "reality":
+        reality: dict = {}
+        for target, keys in (
+            ("serverName", ("sni", "servername", "serverName")),
+            ("fingerprint", ("fp", "fingerprint")),
+            ("publicKey", ("pbk", "publicKey")),
+            ("shortId", ("sid", "shortId")),
+            ("spiderX", ("spx", "spiderX")),
+        ):
+            value = qvalue(q, *keys)
+            if value:
+                reality[target] = value
+        stream["realitySettings"] = reality
+
+    if network in ("xhttp", "splithttp"):
+        settings = {}
+        for target in ("path", "host", "mode"):
+            value = qvalue(q, target)
+            if value:
+                settings[target] = value
+
+        extra = qvalue(q, "extra")
+        if extra:
+            try:
+                extra_config = json.loads(extra)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid XHTTP extra JSON: {exc}") from exc
+            if not isinstance(extra_config, dict):
+                raise ValueError("XHTTP extra must be a JSON object")
+            settings["extra"] = extra_config
+
+        stream["network"] = "xhttp"
+        stream["xhttpSettings"] = settings
+
+    elif network == "ws":
+        settings = {}
+        path = qvalue(q, "path")
+        host = qvalue(q, "host")
+        if path:
+            settings["path"] = path
+        if host:
+            settings["headers"] = {"Host": host}
+        stream["wsSettings"] = settings
+
+    elif network == "grpc":
+        service = qvalue(q, "serviceName")
+        stream["grpcSettings"] = {"serviceName": service} if service else {}
+
+    elif network == "tcp":
+        header = qvalue(q, "headerType", default="none")
+        if header != "none":
+            stream["tcpSettings"] = {"header": {"type": header}}
+
+    else:
+        raise ValueError(f"Unsupported VLESS transport: {network}")
+
+    name = unquote(parsed.fragment) or f"{parsed.hostname}:{parsed.port}"
+    outbound = {
+        "tag": "proxy",
+        "protocol": "vless",
+        "settings": {
+            "vnext": [
+                {
+                    "address": parsed.hostname,
+                    "port": parsed.port,
+                    "users": [user],
+                }
+            ]
+        },
+        "streamSettings": stream,
+    }
+    return outbound, name
+
+
+def outbound_id(outbound: dict) -> str:
+    """Stable node id derived from the connection settings, not the name."""
+    payload = {
+        "protocol": outbound.get("protocol"),
+        "settings": outbound.get("settings"),
+        "streamSettings": outbound.get("streamSettings"),
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return f"n-{digest[:12]}"
+
+
+def node_from_uri(uri: str) -> dict:
+    outbound, name = make_outbound(uri)
+    parsed = urlsplit(uri)
+    stream = outbound["streamSettings"]
+    return {
+        "id": outbound_id(outbound),
+        "name": name,
+        "uri": uri,
+        "host": parsed.hostname,
+        "port": parsed.port,
+        "transport": stream.get("network", "tcp"),
+        "security": stream.get("security", "none"),
+    }
+
+
+def _is_section_name(name: str) -> bool:
+    return name.lstrip().startswith(("⬇", "⬆", "🔽", "🔼", "▼", "▲"))
+
+
+def _dedupe(nodes: list[dict]) -> list[dict]:
+    by_id: dict[str, dict] = {}
+    order: list[str] = []
+    for node in nodes:
+        existing = by_id.get(node["id"])
+        if existing is None:
+            by_id[node["id"]] = node
+            order.append(node["id"])
+        elif _is_section_name(existing["name"]) and not _is_section_name(node["name"]):
+            # Prefer the real server name over a section divider entry.
+            by_id[node["id"]] = node
+    return [by_id[node_id] for node_id in order]
+
+
+def nodes_from_links(links: list[str]) -> list[dict]:
+    nodes = []
+    for uri in links:
+        try:
+            nodes.append(node_from_uri(uri))
+        except ValueError:
+            # A subscription may contain unsupported entries; keep the rest.
+            continue
+    if not nodes:
+        raise ValueError("No usable VLESS nodes found")
+    return _dedupe(nodes)
+
+
+# ------------------------------------------------------------------ state IO
+
+
+def profile_name_from_url(url: str) -> str:
+    host = urlsplit(url).hostname or "subscription"
+    return host
+
+
+def profile_id_from_url(url: str) -> str:
+    return "sub-" + hashlib.sha256(url.encode()).hexdigest()[:8]
+
+
+def _new_subscription_profile(name: str, url: str, nodes: list[dict]) -> dict:
+    return {
+        "id": profile_id_from_url(url),
+        "name": name or profile_name_from_url(url),
+        "kind": "subscription",
+        "url": url,
+        "updated": _now(),
+        "lastError": None,
+        "nodes": nodes,
+    }
+
+
+def _legacy_url() -> str | None:
+    try:
+        value = LEGACY_SUB_URL.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value or None
+
+
+def _migrate_locked() -> dict:
+    """Build servers.json from the old single-subscription layout."""
+    profiles: list[dict] = []
+    active = None
+    url = _legacy_url()
+
+    if LEGACY_SUB.is_file():
+        try:
+            nodes = nodes_from_links(read_subscription(LEGACY_SUB))
+        except (OSError, ValueError):
+            nodes = []
+        if nodes:
+            if url:
+                profiles.append(_new_subscription_profile(profile_name_from_url(url), url, nodes))
+            else:
+                profiles.append(
+                    {
+                        "id": "manual",
+                        "name": "Manual",
+                        "kind": "manual",
+                        "url": None,
+                        "updated": None,
+                        "lastError": None,
+                        "nodes": nodes,
+                    }
+                )
+
+    data = {"version": 1, "profiles": profiles, "active": None}
+
+    proxy_id = current_proxy_id()
+    if proxy_id:
+        for profile in profiles:
+            for node in profile["nodes"]:
+                if node["id"] == proxy_id:
+                    active = {"profile": profile["id"], "node": node["id"]}
+                    break
+            if active:
+                break
+    data["active"] = active
+    return data
+
+
+def _load_locked() -> dict:
+    if SERVERS.exists():
+        try:
+            data = json.loads(SERVERS.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Cannot read {SERVERS}: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("profiles"), list):
+            raise RuntimeError(f"Invalid state file: {SERVERS}")
+        return data
+    data = _migrate_locked()
+    _write_json(SERVERS, data)
+    return data
+
+
+def load_state() -> dict:
+    with locked():
+        return _load_locked()
+
+
+def _save_locked(data: dict) -> None:
+    _write_json(SERVERS, data)
+
+
+# --------------------------------------------------------------- template / config
+
+
+def ensure_template() -> None:
+    if TEMPLATE.exists():
+        return
+    if not CONFIG.is_file():
+        raise RuntimeError(f"No config to use as template: {CONFIG}")
+    try:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid existing config: {exc}") from exc
+    _write_json(TEMPLATE, config)
+
+
+def replace_proxy(config: dict, outbound: dict) -> dict:
+    outbounds = config.get("outbounds")
+    if not isinstance(outbounds, list):
+        raise ValueError("Config has no outbounds array")
+    for index, item in enumerate(outbounds):
+        if isinstance(item, dict) and item.get("tag") == "proxy":
+            outbounds[index] = outbound
+            return config
+    outbounds.insert(0, outbound)
+    return config
+
+
+def _config_from_template(node: dict) -> dict:
+    ensure_template()
+    try:
+        config = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid template: {exc}") from exc
+    outbound, _ = make_outbound(node["uri"])
+    return replace_proxy(config, outbound)
+
+
+def write_config(config: dict, path: Path = CONFIG) -> None:
+    _write_json(path, config)
+
+
+def validate_config(config: dict, xray_bin: str = "xray") -> None:
+    """Run ``xray -test`` against a temporary copy of the config."""
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(
+        dir=CONFIG.parent, prefix=".xray-check-", suffix=".json"
+    )
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(config, handle, ensure_ascii=False, indent=2)
+        result = subprocess.run(
+            [xray_bin, "run", "-test", "-config", path],
+            capture_output=True,
+            text=True,
+        )
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    if result.returncode:
+        message = (result.stderr or result.stdout).strip()
+        raise RuntimeError(message or "Xray config test failed")
+
+
+def current_proxy_id() -> str | None:
+    if not CONFIG.is_file():
+        return None
+    try:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    for outbound in config.get("outbounds") or []:
+        if isinstance(outbound, dict) and outbound.get("tag") == "proxy":
+            return outbound_id(outbound)
+    return None
+
+
+def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
+    """Write the runtime config for one node. The only path that touches it."""
+    with locked():
+        data = _load_locked()
+        profile, node = _find_node(data, profile_id, node_id)
+        config = _config_from_template(node)
+        validate_config(config)
+
+        if CONFIG.exists():
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            backup = CONFIG.with_name(CONFIG.name + ".backup-" + stamp)
+            shutil.copy2(CONFIG, backup)
+            os.chmod(backup, 0o600)
+        _write_json(CONFIG, config)
+
+        data["active"] = {"profile": profile_id, "node": node_id}
+        _save_locked(data)
+
+    if restart:
+        try:
+            _restart_service()
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"Config applied, but xray.service restart failed: {exc}"
+            ) from exc
+    return {"profile": profile_id, "node": node_id, "name": node["name"]}
+
+
+def _restart_service() -> None:
+    result = subprocess.run(
+        ["sudo", "-n", "/usr/bin/systemctl", "restart", "xray.service"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            (result.stderr or result.stdout).strip() or "sudo/systemctl failed"
+        )
+
+
+# ------------------------------------------------------------ subscription fetch
+
+
+def get_hwid() -> str:
+    """Stable device id. The existing value is never rewritten."""
+    HWID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(HWID_FILE.parent, 0o700)
+    except OSError:
+        pass
+
+    if HWID_FILE.exists():
+        value = HWID_FILE.read_text(encoding="ascii").strip()
+        if re.fullmatch(r"[A-Za-z0-9=-]{10,64}", value):
+            return value
+        raise RuntimeError(f"Invalid HWID file: {HWID_FILE}")
+
+    value = uuid.uuid4().hex
+    fd = os.open(HWID_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as handle:
+        handle.write(value + "\n")
+    return value
+
+
+def fetch_subscription(url: str, timeout: int = 30) -> bytes:
+    if not url.startswith("https://"):
+        raise RuntimeError("Only HTTPS subscription URLs are accepted.")
+
+    headers = {
+        "User-Agent": "Lunar-VPN/0.2",
+        "x-hwid": get_hwid(),
+        "x-device-os": "Linux",
+        "x-ver-os": os.uname().release,
+        "x-device-model": "Linux Desktop",
+    }
+    request = Request(url, headers=headers, method="GET")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            body = response.read(SUBSCRIPTION_LIMIT + 1)
+            if len(body) > SUBSCRIPTION_LIMIT:
+                raise RuntimeError("Subscription response exceeds 2 MiB.")
+            if response.status != 200:
+                raise RuntimeError(
+                    f"Subscription server returned HTTP {response.status}."
+                )
+    except HTTPError as exc:
+        raise RuntimeError(f"Subscription request failed: HTTP {exc.code}.") from None
+    except URLError as exc:
+        raise RuntimeError(f"Subscription request failed: {exc.reason}.") from None
+
+    if not body.strip():
+        raise RuntimeError("Subscription server returned an empty response.")
+    return body
+
+
+def _download(url: str) -> list[dict]:
+    body = fetch_subscription(url)
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError(f"Subscription is not UTF-8 text: {exc}") from None
+    links = extract_links(text)
+    if not links:
+        raise ValueError("No vless:// links found in subscription")
+    return nodes_from_links(links)
+
+
+# ---------------------------------------------------------------- mutations
+
+
+def _find_profile(data: dict, profile_id: str) -> dict:
+    for profile in data["profiles"]:
+        if profile["id"] == profile_id:
+            return profile
+    raise ValueError(f"Unknown profile: {profile_id}")
+
+
+def _find_node(data: dict, profile_id: str, node_id: str) -> tuple[dict, dict]:
+    profile = _find_profile(data, profile_id)
+    for node in profile["nodes"]:
+        if node["id"] == node_id:
+            return profile, node
+    raise ValueError(f"Unknown node: {node_id}")
+
+
+def add_link(uri: str, profile_name: str = "Manual") -> dict:
+    node = node_from_uri(uri.strip())
+    with locked():
+        data = _load_locked()
+        profile = next(
+            (item for item in data["profiles"] if item["kind"] == "manual"), None
+        )
+        if profile is None:
+            profile = {
+                "id": "manual",
+                "name": profile_name or "Manual",
+                "kind": "manual",
+                "url": None,
+                "updated": None,
+                "lastError": None,
+                "nodes": [],
+            }
+            data["profiles"].append(profile)
+        for index, existing in enumerate(profile["nodes"]):
+            if existing["id"] == node["id"]:
+                profile["nodes"][index] = node
+                break
+        else:
+            profile["nodes"].append(node)
+        _save_locked(data)
+    return {"profile": profile["id"], "node": node["id"], "name": node["name"]}
+
+
+def add_subscription(url: str, name: str = "") -> dict:
+    url = url.strip()
+    if not url.startswith("https://"):
+        raise RuntimeError("Only HTTPS subscription URLs are accepted.")
+    nodes = _download(url)
+    profile_id = profile_id_from_url(url)
+    with locked():
+        data = _load_locked()
+        existing = next(
+            (item for item in data["profiles"] if item["id"] == profile_id), None
+        )
+        if existing is None:
+            profile = _new_subscription_profile(name, url, nodes)
+            data["profiles"].append(profile)
+        else:
+            existing["name"] = name or existing["name"]
+            existing["url"] = url
+            existing["nodes"] = nodes
+            existing["updated"] = _now()
+            existing["lastError"] = None
+            profile = existing
+            if data.get("active") and data["active"]["profile"] == profile_id:
+                if not any(n["id"] == data["active"]["node"] for n in nodes):
+                    data["active"] = None
+        _save_locked(data)
+    return {"profile": profile["id"], "name": profile["name"], "nodes": len(nodes)}
+
+
+def _apply_refresh(profile_id: str, nodes: list[dict] | None, error: str | None) -> None:
+    with locked():
+        data = _load_locked()
+        profile = _find_profile(data, profile_id)
+        if error is not None:
+            profile["lastError"] = error[:300]
+        else:
+            profile["nodes"] = nodes or []
+            profile["updated"] = _now()
+            profile["lastError"] = None
+            active = data.get("active")
+            if active and active["profile"] == profile_id:
+                if not any(node["id"] == active["node"] for node in profile["nodes"]):
+                    data["active"] = None
+        _save_locked(data)
+
+
+def refresh_profile(profile_id: str) -> dict:
+    state = load_state()
+    profile = _find_profile(state, profile_id)
+    if profile.get("kind") != "subscription" or not profile.get("url"):
+        raise ValueError(f"Profile is not a subscription: {profile_id}")
+    try:
+        nodes = _download(profile["url"])
+    except (OSError, RuntimeError, ValueError) as exc:
+        _apply_refresh(profile_id, None, str(exc))
+        raise
+    _apply_refresh(profile_id, nodes, None)
+    return {"profile": profile_id, "nodes": len(nodes)}
+
+
+def refresh_all(min_interval: int = 0) -> list[dict]:
+    state = load_state()
+    results = []
+    for profile in state["profiles"]:
+        if profile.get("kind") != "subscription" or not profile.get("url"):
+            continue
+        if min_interval > 0 and _fresh_enough(profile.get("updated"), min_interval):
+            results.append(
+                {"ok": True, "profile": profile["id"], "skipped": True}
+            )
+            continue
+        try:
+            results.append({"ok": True, **refresh_profile(profile["id"])})
+        except (OSError, RuntimeError, ValueError) as exc:
+            results.append(
+                {"ok": False, "profile": profile["id"], "error": str(exc)}
+            )
+    return results
+
+
+def _fresh_enough(updated: str | None, seconds: int) -> bool:
+    if not updated:
+        return False
+    try:
+        moment = datetime.fromisoformat(updated)
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - moment).total_seconds() < seconds
+
+
+def remove_profile(profile_id: str) -> dict:
+    with locked():
+        data = _load_locked()
+        before = len(data["profiles"])
+        data["profiles"] = [
+            item for item in data["profiles"] if item["id"] != profile_id
+        ]
+        if before == len(data["profiles"]):
+            raise ValueError(f"Unknown profile: {profile_id}")
+        if data.get("active") and data["active"]["profile"] == profile_id:
+            data["active"] = None
+        _save_locked(data)
+    return {"removed": profile_id}
+
+
+def remove_node(profile_id: str, node_id: str) -> dict:
+    with locked():
+        data = _load_locked()
+        profile = _find_profile(data, profile_id)
+        before = len(profile["nodes"])
+        profile["nodes"] = [n for n in profile["nodes"] if n["id"] != node_id]
+        if before == len(profile["nodes"]):
+            raise ValueError(f"Unknown node: {node_id}")
+        if not profile["nodes"] and profile["kind"] == "manual":
+            data["profiles"] = [
+                item for item in data["profiles"] if item["id"] != profile_id
+            ]
+        if (
+            data.get("active")
+            and data["active"]["profile"] == profile_id
+            and data["active"]["node"] == node_id
+        ):
+            data["active"] = None
+        _save_locked(data)
+    return {"profile": profile_id, "removed": node_id}
+
+
+# ------------------------------------------------------------------ public view
+
+
+def public_state() -> dict:
+    state = load_state()
+    ensure_template()
+
+    proxy_id = current_proxy_id()
+    known = None
+    if proxy_id:
+        for profile in state["profiles"]:
+            for node in profile["nodes"]:
+                if node["id"] == proxy_id:
+                    known = {"profile": profile["id"], "node": node["id"]}
+                    break
+            if known:
+                break
+
+    profiles = []
+    for profile in state["profiles"]:
+        profiles.append(
+            {
+                "id": profile["id"],
+                "name": profile["name"],
+                "kind": profile["kind"],
+                "updated": profile.get("updated"),
+                "lastError": profile.get("lastError"),
+                "nodes": [
+                    {
+                        "id": node["id"],
+                        "name": node["name"],
+                        "host": node["host"],
+                        "port": node["port"],
+                        "transport": node["transport"],
+                        "security": node["security"],
+                    }
+                    for node in profile["nodes"]
+                ],
+            }
+        )
+
+    return {
+        "profiles": profiles,
+        "active": known,
+        "activeKnown": known is not None,
+        "configNode": proxy_id,
+    }
+
+
+# ------------------------------------------------------------------- check
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _wait_port(port: int, process: subprocess.Popen, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            return False
+        try:
+            with socket.create_connection(("127.0.0.1", port), 0.2):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def _stop(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> dict:
+    """Measure a real tunnel round-trip through a temporary Xray SOCKS inbound."""
+    xray_bin = shutil.which("xray")
+    curl_bin = shutil.which("curl")
+    if not xray_bin or not curl_bin:
+        return {"id": node["id"], "state": "ERROR", "error": "xray or curl not found"}
+
+    result: dict = {"id": node["id"], "name": node["name"]}
+
+    with tempfile.TemporaryDirectory(prefix="lunar-check-") as tmp:
+        port = _free_port()
+        config = {
+            "log": {"loglevel": "warning"},
+            "inbounds": [
+                {
+                    "tag": "socks-in",
+                    "listen": "127.0.0.1",
+                    "port": port,
+                    "protocol": "socks",
+                    "settings": {"auth": "noauth", "udp": False},
+                }
+            ],
+            "outbounds": [make_outbound(node["uri"])[0]],
+        }
+        path = Path(tmp) / "config.json"
+        path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+        log_path = Path(tmp) / "xray.log"
+
+        with open(log_path, "w+", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                [xray_bin, "run", "-config", str(path)],
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+            try:
+                if not _wait_port(port, process, min(timeout, 5)):
+                    if process.poll() is None:
+                        result.update({"state": "TIMEOUT"})
+                    else:
+                        result.update(
+                            {"state": "ERROR", "error": "xray failed to start"}
+                        )
+                    return result
+
+                started = time.monotonic()
+                probe = subprocess.run(
+                    [
+                        curl_bin,
+                        "--socks5-hostname",
+                        f"127.0.0.1:{port}",
+                        "--max-time",
+                        str(timeout),
+                        "-sS",
+                        "-o",
+                        "/dev/null",
+                        "-w",
+                        "%{time_total}",
+                        probe_url,
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                if probe.returncode == 0:
+                    try:
+                        elapsed_ms = int(float(probe.stdout.strip()) * 1000)
+                    except ValueError:
+                        elapsed_ms = int((time.monotonic() - started) * 1000)
+                    result.update({"state": "ALIVE", "ms": elapsed_ms})
+                elif probe.returncode == 28:
+                    result.update({"state": "TIMEOUT"})
+                else:
+                    result.update(
+                        {
+                            "state": "ERROR",
+                            "error": f"curl exit {probe.returncode}",
+                        }
+                    )
+                return result
+            finally:
+                _stop(process)
+
+
+def check_nodes(
+    profile_id: str | None = None,
+    node_id: str | None = None,
+    jobs: int = 6,
+    timeout: int = 5,
+    on_result=None,
+) -> list[dict]:
+    state = load_state()
+    todo: list[dict] = []
+    for profile in state["profiles"]:
+        if profile_id and profile["id"] != profile_id:
+            continue
+        for node in profile["nodes"]:
+            if node_id and node["id"] != node_id:
+                continue
+            todo.append({**node, "profile": profile["id"]})
+
+    results: list[dict] = []
+    if not todo:
+        return results
+
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        futures = {
+            pool.submit(check_node, node, timeout): node for node in todo
+        }
+        for future in as_completed(futures):
+            node = futures[future]
+            try:
+                item = future.result()
+            except Exception as exc:  # noqa: BLE001 - surfaced to the UI
+                item = {"id": node["id"], "name": node["name"], "state": "ERROR", "error": str(exc)}
+            item["profile"] = node["profile"]
+            results.append(item)
+            if on_result:
+                on_result(item)
+    return results
