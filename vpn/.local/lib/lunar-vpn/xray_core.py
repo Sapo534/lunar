@@ -474,6 +474,37 @@ def current_proxy_id() -> str | None:
     return None
 
 
+def _systemctl(verb: str, unit: str) -> None:
+    """Run systemctl as root: passwordless sudo first, then polkit."""
+    attempts = (
+        ["sudo", "-n", "/usr/bin/systemctl", verb, unit],
+        ["/usr/bin/systemctl", verb, unit],
+    )
+    errors: list[str] = []
+    for command in attempts:
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode == 0:
+            return
+        message = (result.stderr or result.stdout).strip()
+        if message:
+            errors.append(message)
+    raise RuntimeError(
+        "; ".join(dict.fromkeys(errors)) or f"systemctl {verb} {unit} failed"
+    )
+
+
+def service_action(action: str) -> dict:
+    if action not in ("start", "stop", "restart"):
+        raise ValueError(f"Unsupported service action: {action}")
+    _systemctl(action, "xray.service")
+    status = subprocess.run(
+        ["/usr/bin/systemctl", "is-active", "xray.service"],
+        capture_output=True,
+        text=True,
+    )
+    return {"action": action, "state": status.stdout.strip() or "unknown"}
+
+
 def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
     """Write the runtime config for one node. The only path that touches it."""
     with locked():
@@ -503,15 +534,7 @@ def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
 
 
 def _restart_service() -> None:
-    result = subprocess.run(
-        ["sudo", "-n", "/usr/bin/systemctl", "restart", "xray.service"],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        raise RuntimeError(
-            (result.stderr or result.stdout).strip() or "sudo/systemctl failed"
-        )
+    _systemctl("restart", "xray.service")
 
 
 # ------------------------------------------------------------ subscription fetch

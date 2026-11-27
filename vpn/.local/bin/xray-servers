@@ -84,6 +84,12 @@ def cmd_apply(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_service(args: argparse.Namespace) -> int:
+    result = core.service_action(args.action)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def cmd_remove(args: argparse.Namespace) -> int:
     if args.node:
         result = core.remove_node(args.profile, args.node)
@@ -160,6 +166,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("node")
     p_apply.add_argument("--restart", action="store_true")
     p_apply.set_defaults(func=cmd_apply)
+
+    p_service = sub.add_parser("service", help="start/stop/restart xray.service")
+    p_service.add_argument("action", choices=("start", "stop", "restart"))
+    p_service.set_defaults(func=cmd_service)
 
     p_remove = sub.add_parser("remove", help="remove a profile or node")
     p_remove.add_argument("profile")

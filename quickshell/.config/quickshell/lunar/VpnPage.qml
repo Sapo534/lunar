@@ -162,9 +162,14 @@ Flickable {
     }
 
     function toggleService() {
+        if (busy) return
         const up = serviceState === "active" || serviceState === "activating"
-        Quickshell.execDetached(["sudo", "-n", "/usr/bin/systemctl", up ? "stop" : "start", "xray.service"])
-        settle.restart()
+        actionProc.run([bin + "xray-servers", "service", up ? "stop" : "start"], "", function(code) {
+            if (code === 0) {
+                page.message = up ? "SERVICE STOPPED" : "SERVICE STARTED"
+                settle.restart()
+            }
+        })
     }
 
     onActiveChanged: if (active) { reloadServers(); reloadStatus(); reloadBypass() }
@@ -243,8 +248,12 @@ Flickable {
         stdout: StdioCollector { id: actionOut }
         onExited: function(code) {
             page.busy = false
-            if (code !== 0)
-                page.message = "ERROR · " + (actionErr.text.trim() || ("exit " + code))
+            if (code !== 0) {
+                const err = actionErr.text.trim() || ("exit " + code)
+                page.message = "ERROR · " + err
+                if (/password|authentication/i.test(err))
+                    page.message += " · run vpn-system/install-system.sh"
+            }
             const callback = after
             after = null
             if (callback) callback(code)

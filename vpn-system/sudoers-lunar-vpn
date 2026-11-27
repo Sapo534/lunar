@@ -1,0 +1,2 @@
+# Passwordless control for the Lunar VPN page and split-tunnel lists.
+sapo ALL=(root) NOPASSWD: /usr/bin/systemctl start xray.service, /usr/bin/systemctl stop xray.service, /usr/bin/systemctl restart xray.service, /usr/bin/systemctl reload vpn-bypass.service, /usr/bin/systemctl restart vpn-bypass.service
