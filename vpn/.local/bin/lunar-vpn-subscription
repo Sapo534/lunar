@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Fetch a VLESS subscription using the common HWID device-limit headers."""
+
+import argparse
+import os
+import platform
+import re
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+BASE = Path.home() / ".config" / "lunar-vpn"
+DATA = Path.home() / ".local" / "share" / "lunar-vpn"
+HWID_FILE = DATA / "hwid"
+URL_FILE = BASE / "subscription-url"
+SUB_FILE = DATA / "subscription.txt"
+
+
+def get_hwid() -> str:
+    DATA.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(DATA, 0o700)
+    except OSError:
+        pass
+
+    if HWID_FILE.exists():
+        value = HWID_FILE.read_text(encoding="ascii").strip()
+        if re.fullmatch(r"[A-Za-z0-9=-]{10,64}", value):
+            return value
+        raise RuntimeError(f"Invalid HWID file: {HWID_FILE}")
+
+    # 32 hex characters; stable across reboots and valid for common HWID panels.
+    value = uuid.uuid4().hex
+    fd = os.open(HWID_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(value + "\n")
+    return value
+
+
+def fetch() -> None:
+    if not URL_FILE.is_file():
+        raise RuntimeError(
+            f"Put your subscription URL in {URL_FILE} (permissions 600)."
+        )
+
+    url = URL_FILE.read_text(encoding="utf-8").strip()
+    if not url.startswith("https://"):
+        raise RuntimeError("Only HTTPS subscription URLs are accepted.")
+
+    hwid = get_hwid()
+    headers = {
+        "User-Agent": "Lunar-VPN/0.1",
+        "x-hwid": hwid,
+        "x-device-os": "Linux",
+        "x-ver-os": platform.release(),
+        "x-device-model": "Linux Desktop",
+    }
+    request = Request(url, headers=headers, method="GET")
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            body = response.read(2 * 1024 * 1024 + 1)
+            if len(body) > 2 * 1024 * 1024:
+                raise RuntimeError("Subscription response exceeds 2 MiB.")
+            if not body.strip():
+                raise RuntimeError("Subscription server returned an empty response.")
+            if response.status != 200:
+                raise RuntimeError(
+                    f"Subscription server returned HTTP {response.status}."
+                )
+    except HTTPError as e:
+        # Do not dump response body: it may contain account or subscription details.
+        raise RuntimeError(f"Subscription request failed: HTTP {e.code}.") from None
+    except URLError as e:
+        raise RuntimeError(f"Subscription request failed: {e.reason}.") from None
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".subscription-", dir=DATA)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, SUB_FILE)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+    print(f"HWID: {hwid}")
+    print(f"Subscription saved: {SUB_FILE}")
+    print(f"Downloaded: {len(body)} bytes")
+    print("Device headers sent: x-hwid, x-device-os, x-ver-os, x-device-model")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--show-hwid", action="store_true", help="print the stable device HWID"
+    )
+    parser.add_argument(
+        "--fetch", action="store_true", help="fetch subscription with HWID headers"
+    )
+    args = parser.parse_args()
+
+    try:
+        if args.show_hwid:
+            print(get_hwid())
+        elif args.fetch:
+            fetch()
+        else:
+            parser.print_help()
+        return 0
+    except (OSError, RuntimeError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
