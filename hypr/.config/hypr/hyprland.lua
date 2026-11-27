@@ -289,3 +289,12 @@ hl.window_rule({
 -----------------
 -- WINDOWRULES --
 -----------------
+
+-- gnome-calculator: компактное плавающее окно
+hl.window_rule({
+	name = "gnome-calculator-float",
+	match = { class = "(?i)(org\\.gnome\\.Calculator|gnome-calculator|gcalctool)" },
+	float = true,
+	size = { 280, 420 },
+	center = true,
+})
