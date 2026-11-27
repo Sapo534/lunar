@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Запускает программу ВНЕ VPN-туннеля: novpn steam
+# Процесс и все его потомки попадают в vpnbypass.slice, а nft помечает их трафик.
+exec systemd-run --user --scope --quiet --slice=vpnbypass -- "$@"

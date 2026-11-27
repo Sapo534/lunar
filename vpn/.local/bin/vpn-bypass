@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Управление списками обхода VPN (пользовательский, root не нужен).
+#   vpn-bypass add <ip|подсеть|домен|url>   добавить
+#   vpn-bypass rm  <запись>                 удалить
+#   vpn-bypass clip                         добавить то, что лежит в буфере обмена
+#   vpn-bypass list                         показать всё (формат для CC)
+#   vpn-bypass reload                       пересобрать правила (заново резолвит домены)
+set -uo pipefail
+CFG="$HOME/.config/vpn-bypass"
+mkdir -p "$CFG"
+
+reload() {
+    if systemctl is-active -q vpn-bypass.service; then
+        sudo -n systemctl reload vpn-bypass.service 2>/dev/null \
+            || systemctl reload vpn-bypass.service
+    fi
+}
+
+normalize() {
+    local e="${1,,}"
+    e="${e//[[:space:]]/}"
+    if [[ $e == *://* ]]; then
+        e="${e#*://}"; e="${e%%/*}"; e="${e%%:*}"
+    fi
+    printf '%s' "$e"
+}
+
+classify() {
+    local e="$1"
+    if [[ $e =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$ ]]; then echo ips
+    elif [[ $e == *:* && $e =~ ^[0-9a-f:]+(/[0-9]{1,3})?$ ]]; then echo ips
+    elif [[ $e =~ ^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$ ]]; then echo domains
+    else return 1; fi
+}
+
+cmd_add() {
+    local e kind
+    e="$(normalize "${1:-}")"
+    if ! kind="$(classify "$e")"; then
+        echo "не похоже ни на IP, ни на подсеть, ни на домен: '${1:-}'" >&2
+        exit 1
+    fi
+    touch "$CFG/$kind.txt"
+    grep -qxF -- "$e" "$CFG/$kind.txt" || echo "$e" >> "$CFG/$kind.txt"
+    reload
+}
+
+cmd_rm() {
+    local e f
+    e="$(normalize "${1:-}")"
+    for f in ips domains; do
+        if [[ -f $CFG/$f.txt ]]; then
+            grep -vxF -- "$e" "$CFG/$f.txt" > "$CFG/$f.txt.tmp"
+            mv "$CFG/$f.txt.tmp" "$CFG/$f.txt"
+        fi
+    done
+    reload
+}
+
+cmd_list() {
+    local line
+    for pair in "ips:ip" "domains:domain" "apps:app"; do
+        local file="${pair%%:*}" kind="${pair##*:}"
+        [[ -f $CFG/$file.txt ]] || continue
+        while IFS= read -r line; do
+            line="${line%%#*}"
+            line="$(echo "$line" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+            [[ -n $line ]] && printf '%s\t%s\n' "$kind" "$line"
+        done < "$CFG/$file.txt"
+    done
+    return 0
+}
+
+case "${1:-}" in
+    add)    cmd_add "${2:-}" ;;
+    rm)     cmd_rm "${2:-}" ;;
+    clip)   cmd_add "$(wl-paste -n 2>/dev/null | head -n1)" ;;
+    list)   cmd_list ;;
+    reload) reload ;;
+    *)      sed -n '2,7p' "$0"; exit 1 ;;
+esac
