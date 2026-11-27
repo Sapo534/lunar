@@ -15,7 +15,7 @@ Flickable {
     property bool active: false
 
     // Имена конфигов: /etc/amnezia/amneziawg/<имя>.conf  (только [a-z0-9_-])
-    property var profiles: ["awg0"]
+    property var profiles: ["xray"]
     property var states: ({})
 
     // Split tunneling (списки лежат в ~/.config/vpn-bypass/)
@@ -32,7 +32,7 @@ Flickable {
         id: statusProc
         command: ["sh", "-c",
             "for p in " + page.profiles.join(" ")
-            + "; do echo \"$p $(systemctl is-active awg-quick@$p)\"; done"]
+            + "; do echo \"$p $(systemctl is-active xray.service)\"; done"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const s = {}
@@ -84,7 +84,7 @@ Flickable {
             Layout.fillWidth: true
 
             Text {
-                text: "AMNEZIAWG"
+                text: "XRAY · VLESS / XHTTP"
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -106,13 +106,13 @@ Flickable {
                 title: modelData
                 subtitle: st === "active" ? "Connected"
                         : st === "activating" ? "Connecting…"
-                        : st === "failed" ? "Failed · journalctl -u awg-quick@" + modelData
+                        : st === "failed" ? "Failed · journalctl -u xray.service"
                         : "Disconnected"
                 trailing: st === "active" ? "ON" : "OFF"
                 highlighted: st === "active"
 
                 onClicked: {
-                    Quickshell.execDetached(["systemctl", up ? "stop" : "start", "awg-quick@" + modelData])
+                    Quickshell.execDetached(["sudo", "-n", "/usr/bin/systemctl", up ? "stop" : "start", "xray.service"])
                     settle.restart()
                 }
             }
