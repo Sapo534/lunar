@@ -7,6 +7,7 @@ Rectangle {
     property string subtitle: ""
     property string trailing: ""
     property bool highlighted: false
+    property bool selected: false
     signal clicked()
     signal secondaryClicked()
 
@@ -14,7 +15,7 @@ Rectangle {
     radius: 6
     color: m.containsMouse ? "#242424" : "#171717"
     border.width: 1
-    border.color: highlighted ? "#e8e8e8" : "#303030"
+    border.color: highlighted ? "#e8e8e8" : selected ? "#8a8a8a" : "#303030"
 
     RowLayout {
         anchors.fill: parent

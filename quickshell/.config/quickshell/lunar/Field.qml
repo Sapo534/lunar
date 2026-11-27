@@ -6,6 +6,7 @@ Rectangle {
     property string placeholder: ""
     property alias maxLength: input.maximumLength
     property alias horizontalAlignment: input.horizontalAlignment
+    property alias echoMode: input.echoMode
     signal accepted()
 
     function clear() { input.text = "" }
