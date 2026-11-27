@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+import ipaddress
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import time
+
+USER = os.environ.get("BYPASS_USER", "sapo")
+IFACE = "enp3s0"
+TABLE = "100"
+PRIORITY = "10000"
+MARK = "0x10000000"
+CGROUP = "user.slice/user-1000.slice/user@1000.service/vpnbypass.slice"
+CGROUP_ROOT = "/sys/fs/cgroup"
+
+pw = pwd.getpwnam(USER)
+CFG = os.path.join(pw.pw_dir, ".config", "vpn-bypass")
+DOMAIN_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
+
+def run(args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+def read(name):
+    path = os.path.join(CFG, name)
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    yield line
+    except FileNotFoundError:
+        return
+
+def ensure_cgroup():
+    """Create vpnbypass.slice before nft parses the cgroupv2 path.
+
+    nft resolves the path at load time and refuses paths that do not exist
+    yet. The slice is created by the first `novpn` launch, which can happen
+    after this service starts at boot, so start it explicitly via the user
+    manager and wait for the cgroup to appear.
+    """
+    path = os.path.join(CGROUP_ROOT, CGROUP)
+    if os.path.isdir(path):
+        return
+
+    runtime = f"/run/user/{pw.pw_uid}"
+    deadline = time.monotonic() + 15
+    last_error = ""
+    while time.monotonic() < deadline:
+        result = subprocess.run(
+            [
+                "/usr/bin/runuser", "-u", USER, "--",
+                "/usr/bin/env", f"XDG_RUNTIME_DIR={runtime}",
+                "/usr/bin/systemctl", "--user", "start", "vpnbypass.slice",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            for _ in range(30):
+                if os.path.isdir(path):
+                    return
+                time.sleep(0.1)
+        last_error = (result.stderr or result.stdout).strip()
+        time.sleep(1)
+
+    raise RuntimeError(
+        f"cannot create {CGROUP} for {USER}: {last_error or 'timeout'}"
+    )
+
+def stop():
+    exists = subprocess.run(
+        ["nft", "list", "table", "inet", "vpnbypass"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    ).returncode == 0
+    if exists:
+        run(["nft", "delete", "table", "inet", "vpnbypass"])
+
+    subprocess.run(
+        ["ip", "-4", "rule", "del", "priority", PRIORITY,
+         "fwmark", MARK + "/0x10000000", "lookup", TABLE],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    run(["ip", "-4", "route", "flush", "table", TABLE])
+    print("vpn-bypass: stopped")
+
+if "--stop" in sys.argv:
+    stop()
+    sys.exit(0)
+
+# Discover the current physical gateway from DHCP.
+routes = subprocess.check_output(
+    ["ip", "-4", "route", "show", "default", "dev", IFACE], text=True
+).splitlines()
+
+gateway = None
+for route in routes:
+    match = re.search(r"\bvia\s+(\d+\.\d+\.\d+\.\d+)", route)
+    if match:
+        gateway = match.group(1)
+        break
+
+if not gateway:
+    sys.exit(f"vpn-bypass: no IPv4 gateway found on {IFACE}")
+
+# Dedicated policy-routing table.
+run(["ip", "-4", "route", "replace", "default",
+     "via", gateway, "dev", IFACE, "table", TABLE])
+
+rules = subprocess.check_output(["ip", "-4", "rule", "show"], text=True)
+expected = f"fwmark {MARK}/0x10000000 lookup {TABLE}"
+if expected not in rules:
+    run(["ip", "-4", "rule", "add", "priority", PRIORITY,
+         "fwmark", MARK + "/0x10000000", "lookup", TABLE])
+
+nets = set()
+
+def add_net(value):
+    try:
+        net = ipaddress.ip_network(value, strict=False)
+        if net.version == 4:
+            nets.add(net)
+    except ValueError:
+        print(f"vpn-bypass: invalid IP/subnet: {value!r}", file=sys.stderr)
+
+for entry in read("ips.txt"):
+    add_net(entry)
+
+for entry in read("domains.txt"):
+    domain = entry.lower().strip()
+    if domain.startswith("*."):
+        domain = domain[2:]
+    if not DOMAIN_RE.fullmatch(domain):
+        print(f"vpn-bypass: invalid domain: {entry!r}", file=sys.stderr)
+        continue
+    try:
+        for info in socket.getaddrinfo(
+            domain, None, socket.AF_INET, socket.SOCK_STREAM
+        ):
+            add_net(info[4][0])
+    except socket.gaierror as exc:
+        print(f"vpn-bypass: cannot resolve {domain}: {exc}", file=sys.stderr)
+
+collapsed = list(ipaddress.collapse_addresses(sorted(
+    nets, key=lambda n: (int(n.network_address), n.prefixlen)
+)))
+
+elements = ", ".join(str(net) for net in collapsed)
+
+ensure_cgroup()
+
+# Replace only our own table. Other nftables tables remain untouched.
+exists = subprocess.run(
+    ["nft", "list", "table", "inet", "vpnbypass"],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+).returncode == 0
+if exists:
+    run(["nft", "delete", "table", "inet", "vpnbypass"])
+
+ruleset = f"""
+table inet vpnbypass {{
+    set bypass4 {{
+        type ipv4_addr
+        flags interval
+        elements = {{ {elements} }}
+    }}
+
+    chain output {{
+        type route hook output priority mangle; policy accept;
+        socket cgroupv2 level 4 "{CGROUP}" counter meta mark set {MARK}
+        ip daddr @bypass4 counter meta mark set {MARK}
+    }}
+
+    chain postrouting {{
+        type nat hook postrouting priority srcnat; policy accept;
+        meta mark & 0x10000000 == 0x10000000 oifname "{IFACE}" masquerade
+    }}
+}}
+"""
+
+run(["nft", "-f", "-"], input=ruleset, text=True)
+print(
+    f"vpn-bypass: active; gateway={gateway}; "
+    f"{len(collapsed)} IPv4 networks; cgroup={CGROUP}"
+)

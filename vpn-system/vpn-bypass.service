@@ -1,0 +1,19 @@
+[Unit]
+Description=IPv4 split-tunnel bypass for Xray
+Wants=network-online.target
+After=network-online.target xray.service
+PartOf=xray.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The slice may be created by the user manager a few seconds after boot;
+# the apply script waits for it, then this retries if the session is late.
+Restart=on-failure
+RestartSec=10
+ExecStart=/usr/local/bin/vpn-bypass-apply
+ExecReload=/usr/local/bin/vpn-bypass-apply
+ExecStop=/usr/local/bin/vpn-bypass-apply --stop
+
+[Install]
+WantedBy=multi-user.target
