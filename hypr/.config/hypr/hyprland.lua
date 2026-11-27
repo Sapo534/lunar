@@ -6,10 +6,12 @@ hl.monitor({
 	output = "DP-2",
 	mode = "2560x1440@180",
 	position = "0x0",
-	cm = "srgb",
+	cm = "hdr",
+	bitdepth = 10,
 	scale = 1,
-	sdrbrightness = 1,
-	sdrsaturation = 1.5,
+	sdrbrightness = 1.15,
+	sdrsaturation = 1.35,
+	sdr_max_luminance = 200,
 	vrr = 0,
 })
 
@@ -27,10 +29,11 @@ local menu = "wofi --show drun"
 
 hl.on("hyprland.start", function()
 	hl.exec_cmd("qs -p ~/.config/quickshell/lunar")
+	hl.exec_cmd("dunst")
 	hl.exec_cmd("hyprpaper")
 	hl.exec_cmd("hyprpolkitagent")
-	hl.exec_cmd("wl-paste --type text --watch cliphist store -max-items 50")
-	hl.exec_cmd("wl-paste --type image --watch cliphist store -max-items 50")
+	hl.exec_cmd("wl-paste --type text --watch cliphist store --max-items 50")
+	hl.exec_cmd("wl-paste --type image --watch cliphist store --max-items 50")
 end)
 
 -------------------------------
@@ -67,7 +70,7 @@ hl.config({
 		rounding = 5,
 		rounding_power = 10,
 
-		active_opacity = 0.95,
+		active_opacity = 1,
 		inactive_opacity = 0.8,
 
 		shadow = {
