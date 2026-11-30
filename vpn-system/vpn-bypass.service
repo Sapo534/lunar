@@ -16,4 +16,4 @@ ExecReload=/usr/local/bin/vpn-bypass-apply
 ExecStop=/usr/local/bin/vpn-bypass-apply --stop
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target xray.service

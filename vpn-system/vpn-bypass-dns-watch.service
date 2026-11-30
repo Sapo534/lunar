@@ -1,0 +1,13 @@
+[Unit]
+Description=Learn wildcard domain IPs for the Xray bypass
+After=xray.service vpn-bypass.service
+Wants=vpn-bypass.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vpn-bypass-dns-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Learn IPs of wildcard domains from Xray DNS answers.
+
+nft cannot match domain suffixes, so the bypass list is an IP set. For entries
+like ``*.yandex.ru`` this watcher follows Xray's DNS log and adds every resolved
+address of a matching name to the ``bypass4_dyn`` nft set. Entries there expire
+after DYNAMIC_TTL, so stale addresses disappear on their own.
+"""
+
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+USER = os.environ.get("BYPASS_USER", "sapo")
+HOME = Path(pwd.getpwnam(USER).pw_dir)
+DOMAINS = HOME / ".config" / "vpn-bypass" / "domains.txt"
+
+TABLE = "vpnbypass"
+SET = "bypass4_dyn"
+TTL = "6h"
+REFRESH_AFTER = 3600  # re-add an IP after this many seconds
+
+ANSWER_RE = re.compile(r"got answer: (\S+)\.\s+TypeA\s+->\s+\[([^\]]*)\]")
+IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+
+last_added: dict[str, float] = {}
+patterns: tuple[set[str], set[str]] = (set(), set())
+patterns_mtime = -1.0
+patterns_checked = 0.0
+
+
+def load_patterns() -> tuple[set[str], set[str]]:
+    """Return (exact, suffixes) from domains.txt; ``*.x`` becomes suffix x."""
+    exact: set[str] = set()
+    suffixes: set[str] = set()
+    try:
+        lines = DOMAINS.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return exact, suffixes
+    for line in lines:
+        entry = line.split("#", 1)[0].strip().lower().rstrip(".")
+        if not entry:
+            continue
+        if entry.startswith("*."):
+            value = entry[2:].strip(".")
+            if value:
+                suffixes.add(value)
+        else:
+            exact.add(entry)
+    return exact, suffixes
+
+
+def refresh_patterns() -> None:
+    global patterns, patterns_mtime, patterns_checked
+    now = time.monotonic()
+    if now - patterns_checked < 10:
+        return
+    patterns_checked = now
+    try:
+        mtime = DOMAINS.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    if mtime != patterns_mtime:
+        patterns = load_patterns()
+        patterns_mtime = mtime
+
+
+def matches(domain: str) -> bool:
+    domain = domain.lower().rstrip(".")
+    exact, suffixes = patterns
+    if domain in exact:
+        return True
+    return any(domain == s or domain.endswith("." + s) for s in suffixes)
+
+
+def add_ips(ips: list[str]) -> None:
+    if not ips:
+        return
+    now = time.monotonic()
+    fresh = [
+        ip for ip in ips
+        if now - last_added.get(ip, 0.0) >= REFRESH_AFTER
+    ]
+    if not fresh:
+        return
+    body = (
+        f"add element inet {TABLE} {SET} {{ "
+        + ", ".join(f"{ip} timeout {TTL}" for ip in fresh)
+        + " }\n"
+    )
+    result = subprocess.run(
+        ["nft", "-f", "-"],
+        input=body,
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode == 0:
+        for ip in fresh:
+            last_added[ip] = now
+
+
+def handle(line: str, dry_run: bool = False) -> None:
+    if "got answer:" not in line:
+        return
+    match = ANSWER_RE.search(line)
+    if not match:
+        return
+    domain = match.group(1).strip().lower().rstrip(".")
+    if not matches(domain):
+        return
+    ips = IP_RE.findall(match.group(2))
+    if dry_run:
+        print(f"{domain} -> {', '.join(ips) if ips else '(none)'}", flush=True)
+        return
+    add_ips(ips)
+
+
+def main() -> int:
+    refresh_patterns()
+    if "--dry-run" in sys.argv:
+        for line in sys.stdin:
+            handle(line, dry_run=True)
+        return 0
+
+    while True:
+        process = subprocess.Popen(
+            [
+                "journalctl", "-u", "xray.service", "-f", "-o", "cat",
+                "--since", "now", "--no-pager",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
+        )
+        try:
+            assert process.stdout is not None
+            for line in process.stdout:
+                refresh_patterns()
+                handle(line)
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
