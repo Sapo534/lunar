@@ -81,9 +81,12 @@ Flickable {
 
     function splitFlag(value) {
         const text = (value || "").trim()
-        const match = /^([\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF])\s*/.exec(text)
-        return match ? { flag: match[1], text: text.slice(match[0].length) }
-                     : { flag: "", text: text }
+        const match = /([\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF])/.exec(text)
+        if (!match)
+            return { flag: "", text: text }
+        const rest = (text.slice(0, match.index) + text.slice(match.index + match[1].length))
+            .replace(/\s+/g, " ").trim()
+        return { flag: match[1], text: rest || text }
     }
 
     function rebuildRows() {
