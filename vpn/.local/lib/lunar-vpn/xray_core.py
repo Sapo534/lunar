@@ -690,6 +690,141 @@ def _config_from_template(node: dict) -> dict:
     return replace_proxy(config, outbound)
 
 
+def config_id(config: dict) -> str:
+    """Stable id for a full provider config, ignoring the parts we add."""
+    payload = {
+        key: value
+        for key, value in config.items()
+        if key not in ("inbounds", "remarks", "log")
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return f"c-{digest[:12]}"
+
+
+def _is_config_object(value: object) -> bool:
+    if not isinstance(value, dict) or not isinstance(value.get("outbounds"), list):
+        return False
+    return any(
+        isinstance(outbound, dict) and outbound.get("protocol") == "vless"
+        for outbound in value["outbounds"]
+    )
+
+
+def _outbound_meta(outbound: dict) -> tuple[str, int, str, str]:
+    try:
+        vnext = outbound["settings"]["vnext"][0]
+        host = str(vnext["address"])
+        port = int(vnext["port"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return "", 0, "tcp", "none"
+    stream = outbound.get("streamSettings") or {}
+    return (
+        host,
+        port,
+        str(stream.get("network") or "tcp"),
+        str(stream.get("security") or "none"),
+    )
+
+
+def config_node(config: dict) -> dict | None:
+    outbounds = [
+        outbound
+        for outbound in config.get("outbounds") or []
+        if isinstance(outbound, dict) and outbound.get("protocol") == "vless"
+    ]
+    if not outbounds:
+        return None
+    host, port, network, security = _outbound_meta(outbounds[0])
+    name = (
+        config.get("remarks")
+        or outbounds[0].get("tag")
+        or f"{host}:{port}"
+    )
+    return {
+        "id": config_id(config),
+        "name": str(name).strip(),
+        "kind": "config",
+        "config": config,
+        "host": host,
+        "port": port,
+        "transport": network,
+        "security": security,
+    }
+
+
+def _xray_asset_available(name: str) -> bool:
+    roots = []
+    env_root = os.environ.get("XRAY_LOCATION_ASSET")
+    if env_root:
+        roots.append(Path(env_root))
+    xray_bin = shutil.which("xray")
+    if xray_bin:
+        roots.append(Path(xray_bin).parent)
+    return any((root / name).is_file() for root in roots)
+
+
+def _config_needs_geo(config: dict) -> bool:
+    blob = json.dumps(config)
+    if "geosite:" in blob and not _xray_asset_available("geosite.dat"):
+        return True
+    if "geoip:" in blob and not _xray_asset_available("geoip.dat"):
+        return True
+    return False
+
+
+def _socks_inbound(port: int) -> dict:
+    return {
+        "tag": "socks-in",
+        "listen": "127.0.0.1",
+        "port": port,
+        "protocol": "socks",
+        "settings": {"auth": "noauth", "udp": False},
+        "sniffing": {
+            "enabled": True,
+            "destOverride": ["http", "tls", "quic"],
+        },
+    }
+
+
+def _probe_config(node: dict, port: int) -> dict:
+    if node.get("config"):
+        config = json.loads(json.dumps(node["config"]))
+        config["inbounds"] = [_socks_inbound(port)]
+        return config
+    return {
+        "log": {"loglevel": "warning"},
+        "inbounds": [_socks_inbound(port)],
+        "outbounds": [make_outbound(node["uri"])[0]],
+    }
+
+
+def _runtime_config(node: dict) -> dict:
+    if not node.get("config"):
+        return _config_from_template(node)
+    config = json.loads(json.dumps(node["config"]))
+    ensure_template()
+    try:
+        template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid template: {exc}") from exc
+    tun = json.loads(json.dumps(template["inbounds"][0]))
+    tun.setdefault(
+        "sniffing",
+        {"enabled": True, "destOverride": ["http", "tls", "quic"]},
+    )
+    tags = {
+        inbound.get("tag")
+        for inbound in config.get("inbounds") or []
+        if isinstance(inbound, dict)
+    }
+    while tun.get("tag") in tags:
+        tun["tag"] = f"{tun.get('tag', 'tun-in')}-1"
+    config.setdefault("inbounds", []).append(tun)
+    return config
+
+
 def write_config(config: dict, path: Path = CONFIG) -> None:
     _write_json(path, config)
 
@@ -732,6 +867,16 @@ def current_proxy_id() -> str | None:
     return None
 
 
+def current_config_id() -> str | None:
+    if not CONFIG.is_file():
+        return None
+    try:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return config_id(config)
+
+
 def _systemctl(verb: str, unit: str) -> None:
     """Run systemctl as root: passwordless sudo first, then polkit."""
     attempts = (
@@ -768,7 +913,7 @@ def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
     with locked():
         data = _load_locked()
         profile, node = _find_node(data, profile_id, node_id)
-        config = _config_from_template(node)
+        config = _runtime_config(node)
         validate_config(config)
 
         if CONFIG.exists():
@@ -855,22 +1000,46 @@ def fetch_subscription(url: str, timeout: int = 30) -> bytes:
     return body
 
 
+def nodes_from_payload(text: str) -> list[dict]:
+    decoded = decode_subscription(text)
+    try:
+        data = json.loads(decoded)
+    except (json.JSONDecodeError, TypeError):
+        data = None
+
+    if isinstance(data, list) and any(_is_config_object(item) for item in data):
+        nodes: list[dict] = []
+        for item in data:
+            if not _is_config_object(item):
+                continue
+            if _config_needs_geo(item):
+                continue
+            node = config_node(item)
+            if node:
+                nodes.append(node)
+        if not nodes:
+            raise ValueError("No usable VLESS configs found in subscription")
+        return _dedupe(nodes)
+
+    links = extract_links(decoded)
+    if not links:
+        lowered = decoded[:2048].lower()
+        if "<html" in lowered or "<!doctype" in lowered:
+            raise ValueError(
+                "Subscription returned an HTML page instead of a node list; "
+                "check the URL (it may need a token or a different endpoint)."
+            )
+        raise ValueError("No recognized VLESS nodes found in subscription")
+    return nodes_from_links(links)
+
+
 def _download(url: str) -> list[dict]:
     body = fetch_subscription(url)
     try:
         text = body.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise RuntimeError(f"Subscription is not UTF-8 text: {exc}") from None
-    links = extract_links(text)
-    if not links:
-        lowered = text[:2048].lower()
-        if "<html" in lowered or "<!doctype" in lowered:
-            raise ValueError(
-                "Subscription returned an HTML page instead of a node list; "
-                "check the URL (it may need a token or a different endpoint)."
-            )
-        raise ValueError("No vless:// links found in subscription")
-    return nodes_from_links(links)
+    return nodes_from_payload(text)
 
 
 # ---------------------------------------------------------------- mutations
@@ -1055,11 +1224,12 @@ def public_state() -> dict:
     ensure_template()
 
     proxy_id = current_proxy_id()
+    runtime_id = current_config_id()
     known = None
-    if proxy_id:
+    if proxy_id or runtime_id:
         for profile in state["profiles"]:
             for node in profile["nodes"]:
-                if node["id"] == proxy_id:
+                if node["id"] in (proxy_id, runtime_id):
                     known = {"profile": profile["id"], "node": node["id"]}
                     break
             if known:
@@ -1082,6 +1252,7 @@ def public_state() -> dict:
                         "port": node["port"],
                         "transport": node["transport"],
                         "security": node["security"],
+                        "kind": node.get("kind", "uri"),
                     }
                     for node in profile["nodes"]
                 ],
@@ -1092,7 +1263,7 @@ def public_state() -> dict:
         "profiles": profiles,
         "active": known,
         "activeKnown": known is not None,
-        "configNode": proxy_id,
+        "configNode": proxy_id or runtime_id,
     }
 
 
@@ -1146,19 +1317,7 @@ def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> 
 
     with tempfile.TemporaryDirectory(prefix="lunar-check-") as tmp:
         port = _free_port()
-        config = {
-            "log": {"loglevel": "warning"},
-            "inbounds": [
-                {
-                    "tag": "socks-in",
-                    "listen": "127.0.0.1",
-                    "port": port,
-                    "protocol": "socks",
-                    "settings": {"auth": "noauth", "udp": False},
-                }
-            ],
-            "outbounds": [make_outbound(node["uri"])[0]],
-        }
+        config = _probe_config(node, port)
         path = Path(tmp) / "config.json"
         path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
         log_path = Path(tmp) / "xray.log"
@@ -1346,19 +1505,7 @@ def speedtest_node(
 
     with tempfile.TemporaryDirectory(prefix="lunar-speed-") as tmp:
         port = _free_port()
-        config = {
-            "log": {"loglevel": "warning"},
-            "inbounds": [
-                {
-                    "tag": "socks-in",
-                    "listen": "127.0.0.1",
-                    "port": port,
-                    "protocol": "socks",
-                    "settings": {"auth": "noauth", "udp": False},
-                }
-            ],
-            "outbounds": [make_outbound(node["uri"])[0]],
-        }
+        config = _probe_config(node, port)
         path = Path(tmp) / "config.json"
         path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
         log_path = Path(tmp) / "xray.log"
