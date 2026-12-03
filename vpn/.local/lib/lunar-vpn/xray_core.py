@@ -800,6 +800,53 @@ def _probe_config(node: dict, port: int) -> dict:
     }
 
 
+def _merge_dns(config: dict, tun_tag: str) -> None:
+    """Give the TUN inbound a working DNS path and avoid resolver loops."""
+    outbounds = config.setdefault("outbounds", [])
+    tags = {
+        outbound.get("tag")
+        for outbound in outbounds
+        if isinstance(outbound, dict)
+    }
+    dns_tag = "dns-out"
+    if dns_tag not in tags:
+        outbounds.append({"tag": dns_tag, "protocol": "dns", "settings": {}})
+
+    dns = config.setdefault("dns", {})
+    servers = dns.get("servers")
+    if not isinstance(servers, list) or not servers:
+        dns["servers"] = [{"address": "1.1.1.1", "port": 53}]
+    else:
+        cleaned = []
+        for server in servers:
+            if isinstance(server, str):
+                cleaned.append("1.1.1.1" if server in ("localhost", "127.0.0.1", "::1") else server)
+            elif isinstance(server, dict):
+                address = str(server.get("address") or "")
+                if address in ("localhost", "127.0.0.1", "::1"):
+                    server = dict(server)
+                    server["address"] = "1.1.1.1"
+                cleaned.append(server)
+            else:
+                cleaned.append(server)
+        dns["servers"] = cleaned
+
+    routing = config.setdefault("routing", {})
+    rules = routing.get("rules")
+    if not isinstance(rules, list):
+        rules = []
+        routing["rules"] = rules
+    rules.insert(
+        0,
+        {
+            "type": "field",
+            "inboundTag": [tun_tag],
+            "port": 53,
+            "outboundTag": dns_tag,
+        },
+    )
+
+
 def _runtime_config(node: dict) -> dict:
     if not node.get("config"):
         return _config_from_template(node)
@@ -822,6 +869,7 @@ def _runtime_config(node: dict) -> dict:
     while tun.get("tag") in tags:
         tun["tag"] = f"{tun.get('tag', 'tun-in')}-1"
     config.setdefault("inbounds", []).append(tun)
+    _merge_dns(config, tun.get("tag", "tun-in"))
     return config
 
 
@@ -1233,6 +1281,18 @@ def public_state() -> dict:
                     known = {"profile": profile["id"], "node": node["id"]}
                     break
             if known:
+                break
+
+    # Config nodes get DNS plumbing added on apply, which changes their
+    # runtime hash; trust the recorded selection when it still exists.
+    if known is None:
+        stored = state.get("active")
+        if stored:
+            for profile in state["profiles"]:
+                if profile["id"] != stored.get("profile"):
+                    continue
+                if any(node["id"] == stored.get("node") for node in profile["nodes"]):
+                    known = {"profile": profile["id"], "node": stored["node"]}
                 break
 
     profiles = []
