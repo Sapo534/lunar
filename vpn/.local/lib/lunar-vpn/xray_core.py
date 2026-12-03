@@ -37,7 +37,7 @@ LEGACY_SUB_URL = HOME / ".config/lunar-vpn/subscription-url"
 LEGACY_SUB = HOME / ".local/share/lunar-vpn/subscription.txt"
 HWID_FILE = HOME / ".local/share/lunar-vpn/hwid"
 
-SUBSCRIPTION_LIMIT = 2 * 1024 * 1024
+SUBSCRIPTION_LIMIT = int(os.environ.get("LUNAR_VPN_MAX_SUB", 16 * 1024 * 1024))
 DEFAULT_PROBE = "https://cp.cloudflare.com/generate_204"
 
 
@@ -575,9 +575,14 @@ def fetch_subscription(url: str, timeout: int = 30) -> bytes:
     request = Request(url, headers=headers, method="GET")
     try:
         with urlopen(request, timeout=timeout) as response:
+            content_type = response.headers.get("Content-Type", "").split(";")[0]
             body = response.read(SUBSCRIPTION_LIMIT + 1)
             if len(body) > SUBSCRIPTION_LIMIT:
-                raise RuntimeError("Subscription response exceeds 2 MiB.")
+                raise RuntimeError(
+                    "Subscription response exceeds "
+                    f"{SUBSCRIPTION_LIMIT // (1024 * 1024)} MiB "
+                    f"(Content-Type: {content_type or 'unknown'})."
+                )
             if response.status != 200:
                 raise RuntimeError(
                     f"Subscription server returned HTTP {response.status}."
@@ -600,6 +605,12 @@ def _download(url: str) -> list[dict]:
         raise RuntimeError(f"Subscription is not UTF-8 text: {exc}") from None
     links = extract_links(text)
     if not links:
+        lowered = text[:2048].lower()
+        if "<html" in lowered or "<!doctype" in lowered:
+            raise ValueError(
+                "Subscription returned an HTML page instead of a node list; "
+                "check the URL (it may need a token or a different endpoint)."
+            )
         raise ValueError("No vless:// links found in subscription")
     return nodes_from_links(links)
 
