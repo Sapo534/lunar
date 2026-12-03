@@ -21,8 +21,8 @@ PopupWindow {
     anchor.rect.x: barWindow.width - width - 12
     anchor.rect.y: barWindow.height + 8
 
-    implicitWidth: 440
-    implicitHeight: 560
+    implicitWidth: 560
+    implicitHeight: 760
     visible: open || card.opacity > 0.01   // keep alive for the fade-out
     color: "transparent"
 

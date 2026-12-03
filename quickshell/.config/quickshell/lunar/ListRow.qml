@@ -5,10 +5,12 @@ Rectangle {
     id: r
     property string title: ""
     property string subtitle: ""
+    property string leading: ""
     property string trailing: ""
     property bool highlighted: false
     property bool selected: false
     signal clicked()
+    signal doubleClicked()
     signal secondaryClicked()
 
     implicitHeight: 42
@@ -22,6 +24,14 @@ Rectangle {
         anchors.leftMargin: 11
         anchors.rightMargin: 11
         spacing: 8
+
+        Text {
+            visible: r.leading !== ""
+            text: r.leading
+            font.family: "Noto Color Emoji"
+            font.pixelSize: 13
+            Layout.alignment: Qt.AlignVCenter
+        }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -61,5 +71,8 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: mouse => mouse.button === Qt.RightButton ? r.secondaryClicked() : r.clicked()
+        onDoubleClicked: mouse => {
+            if (mouse.button === Qt.LeftButton) r.doubleClicked()
+        }
     }
 }

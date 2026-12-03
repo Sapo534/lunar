@@ -30,6 +30,10 @@ Flickable {
     property string serviceState: "unknown"
     property string configNode: ""
     property bool startupRefreshed: false
+    property bool serversOpen: true
+    property var collapsed: ({})        // profile id -> bool
+    property var rows: []
+    property real rowsHeight: 0
 
     // Split tunneling (списки лежат в ~/.config/vpn-bypass/)
     property var bypassEntries: []      // { kind: "ip"|"domain", value }
@@ -75,6 +79,47 @@ Flickable {
         return nodeId
     }
 
+    function splitFlag(value) {
+        const text = (value || "").trim()
+        const match = /^([\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF])\s*/.exec(text)
+        return match ? { flag: match[1], text: text.slice(match[0].length) }
+                     : { flag: "", text: text }
+    }
+
+    function rebuildRows() {
+        const out = []
+        let headers = 0
+        let nodes = 0
+        for (const profile of profiles) {
+            const isCollapsed = collapsed[profile.id] === true
+            out.push({
+                kind: "header",
+                profile: profile.id,
+                name: profile.name,
+                count: profile.nodes.length,
+                sub: profile.kind,
+                error: profile.lastError,
+                collapsed: isCollapsed
+            })
+            headers++
+            if (!isCollapsed) {
+                for (const node of profile.nodes) {
+                    out.push({ kind: "node", profile: profile.id, node: node })
+                    nodes++
+                }
+            }
+        }
+        rows = out
+        rowsHeight = headers * 24 + nodes * 42 + Math.max(0, out.length - 1) * 4
+    }
+
+    function toggleProfile(profileId) {
+        const next = Object.assign({}, collapsed)
+        next[profileId] = !(next[profileId] === true)
+        collapsed = next
+        rebuildRows()
+    }
+
     function speedTest() {
         if (speedTesting || checking || busy) return
         const target = pending !== null ? pending : activeSel
@@ -104,13 +149,12 @@ Flickable {
         checkProc.running = true
     }
 
-    function applyPending() {
-        if (pending === null || busy) return
-        const target = pending
-        actionProc.run([bin + "xray-servers", "apply", target.profile, target.node, "--restart"], "", function(code) {
+    function applyNode(profileId, nodeId, name) {
+        if (busy || isActiveNode(profileId, nodeId)) return
+        actionProc.run([bin + "xray-servers", "apply", profileId, nodeId, "--restart"], "", function(code) {
             if (code === 0) {
                 page.pending = null
-                page.message = "APPLIED · " + target.name
+                page.message = "APPLIED · " + name
                 settle.restart()
             }
         })
@@ -204,6 +248,7 @@ Flickable {
                     page.activeSel = data.active || null
                     page.activeKnown = data.activeKnown !== false
                     page.configNode = data.configNode || ""
+                    page.rebuildRows()
                 } catch (error) {
                     page.message = "LIST ERROR · " + text.trim()
                 }
@@ -431,52 +476,116 @@ Flickable {
                 font.family: "monospace"
                 font.pixelSize: 9
             }
+            Text {
+                text: page.serversOpen ? "HIDE" : "SHOW"
+                color: "#999999"
+                font.family: "monospace"
+                font.pixelSize: 9
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.serversOpen = !page.serversOpen
+                }
+            }
         }
 
-        Repeater {
-            model: page.profiles
+        Flickable {
+            id: serverScroll
+            Layout.fillWidth: true
+            Layout.preferredHeight: page.serversOpen ? Math.min(240, page.rowsHeight) : 0
+            visible: page.serversOpen && page.rows.length > 0
+            clip: true
+            contentWidth: width
+            contentHeight: serverCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
 
-            delegate: ColumnLayout {
-                required property var modelData
-                property string profileKey: modelData.id
-                Layout.fillWidth: true
+            ColumnLayout {
+                id: serverCol
+                width: serverScroll.width
                 spacing: 4
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 2
-                    text: modelData.name.toUpperCase()
-                            + (modelData.kind === "subscription" ? " · SUBSCRIPTION" : " · MANUAL")
-                            + (modelData.lastError ? " · " + modelData.lastError : "")
-                    color: modelData.lastError ? "#c9a86a" : "#5c5c5c"
-                    font.family: "monospace"
-                    font.letterSpacing: 1.1
-                    font.pixelSize: 8
-                    elide: Text.ElideRight
-                }
-
                 Repeater {
-                    model: modelData.nodes
+                    model: page.rows
 
-                    delegate: ListRow {
+                    delegate: Item {
+                        id: rowItem
                         required property var modelData
                         Layout.fillWidth: true
-                        readonly property string lat: page.latencyText(modelData.id)
-                        readonly property bool current: page.isActiveNode(profileKey, modelData.id)
-                        readonly property bool chosen: page.isPendingNode(profileKey, modelData.id)
+                        implicitHeight: modelData.kind === "header" ? 24 : 42
 
-                        title: modelData.name
-                        subtitle: modelData.host + ":" + modelData.port + " · "
-                                + modelData.transport + " · " + modelData.security
-                        trailing: chosen ? (lat === "" ? "→ SELECTED" : "→ " + lat)
-                                : (current ? "ACTIVE" + (lat === "" ? "" : " · " + lat) : lat)
-                        highlighted: current
-                        selected: chosen
-                        onClicked: {
-                            if (current) return
-                            page.pending = { profile: profileKey, node: modelData.id, name: modelData.name }
+                        RowLayout {
+                            visible: rowItem.modelData.kind === "header"
+                            anchors.fill: parent
+                            spacing: 6
+
+                            Text {
+                                readonly property var label: page.splitFlag(rowItem.modelData.name)
+                                visible: label.flag !== ""
+                                text: label.flag
+                                font.family: "Noto Color Emoji"
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: {
+                                    const label = page.splitFlag(rowItem.modelData.name)
+                                    return (rowItem.modelData.collapsed ? "▸ " : "▾ ")
+                                        + label.text.toUpperCase() + " · " + rowItem.modelData.count
+                                }
+                                color: rowItem.modelData.error ? "#c9a86a" : "#777777"
+                                font.family: "monospace"
+                                font.letterSpacing: 1
+                                font.pixelSize: 8
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                visible: !!rowItem.modelData.error
+                                text: "!"
+                                color: "#c9a86a"
+                                font.family: "monospace"
+                                font.pixelSize: 9
+                            }
                         }
-                        onSecondaryClicked: page.removeNode(profileKey, modelData.id)
+
+                        MouseArea {
+                            visible: rowItem.modelData.kind === "header"
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: page.toggleProfile(rowItem.modelData.profile)
+                        }
+
+                        ListRow {
+                            visible: rowItem.modelData.kind === "node"
+                            anchors.fill: parent
+                            readonly property var node: rowItem.modelData.node ?? null
+                            readonly property var label: page.splitFlag(node ? node.name : "")
+                            readonly property string lat: node ? page.latencyText(node.id) : ""
+                            readonly property bool current: node ? page.isActiveNode(rowItem.modelData.profile, node.id) : false
+                            readonly property bool chosen: node ? page.isPendingNode(rowItem.modelData.profile, node.id) : false
+
+                            leading: label.flag
+                            title: label.text
+                            subtitle: node ? node.host + ":" + node.port + " · "
+                                    + node.transport + " · " + node.security : ""
+                            trailing: chosen ? (lat === "" ? "→ SELECTED" : "→ " + lat)
+                                    : (current ? "ACTIVE" + (lat === "" ? "" : " · " + lat) : lat)
+                            highlighted: current
+                            selected: chosen
+                            onClicked: {
+                                if (!node || current) return
+                                page.pending = { profile: rowItem.modelData.profile,
+                                                 node: node.id,
+                                                 name: node.name }
+                            }
+                            onDoubleClicked: {
+                                if (node)
+                                    page.applyNode(rowItem.modelData.profile, node.id, node.name)
+                            }
+                            onSecondaryClicked: {
+                                if (node)
+                                    page.removeNode(rowItem.modelData.profile, node.id)
+                            }
+                        }
                     }
                 }
             }
@@ -492,19 +601,14 @@ Flickable {
             font.pixelSize: 9
         }
 
-        RowLayout {
+        Text {
             Layout.fillWidth: true
-            visible: page.pending !== null
-            Text {
-                Layout.fillWidth: true
-                text: "→ " + (page.pending ? page.pending.name : "")
-                color: "#c9a86a"
-                font.family: "monospace"
-                font.pixelSize: 9
-                elide: Text.ElideRight
-            }
-            Btn { label: page.busy ? "APPLYING…" : "APPLY"; onClicked: page.applyPending() }
-            Btn { label: "CANCEL"; onClicked: page.pending = null }
+            wrapMode: Text.Wrap
+            visible: page.rows.length > 0 && page.serversOpen
+            text: "Клик — выделить · двойной клик — применить · ПКМ — удалить"
+            color: "#555555"
+            font.family: "monospace"
+            font.pixelSize: 9
         }
 
         Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
