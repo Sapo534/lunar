@@ -247,7 +247,14 @@ PanelWindow {
             BarStats {
                 Layout.alignment: Qt.AlignVCenter
                 open: cc.open && cc.tab === 5
-                onClicked: bar.toggleMonitor()
+                onClicked: {
+                    if (bar.ccOpen && cc.tab === 5) {
+                        bar.toggleControlCenter()
+                    } else {
+                        cc.tab = 5
+                        if (!bar.ccOpen) bar.toggleControlCenter()
+                    }
+                }
             }
             // Control center button: click = open, wheel = volume, middle = mute
             Rectangle {
