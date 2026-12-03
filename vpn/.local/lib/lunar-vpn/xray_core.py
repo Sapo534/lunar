@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 HOME = Path.home()
@@ -101,16 +101,264 @@ def decode_subscription(raw: str) -> str:
         decoded = base64.urlsafe_b64decode(compact + "=" * (-len(compact) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
         return raw
-    return decoded if "vless://" in decoded else raw
+    if "vless://" in decoded or decoded.lstrip().startswith(("{", "[")):
+        return decoded
+    return raw
 
 
 def extract_links(raw: str) -> list[str]:
     text = decode_subscription(raw)
-    return list(
+    links = list(
         dict.fromkeys(
             match.rstrip("),;]") for match in re.findall(r"vless://[^\s\"'<>]+", text)
         )
     )
+    if links:
+        return links
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    return links_from_json(data)
+
+
+def _build_uri(host: str, port: int, uuid: str, params: dict, name: str) -> str:
+    host = str(host).strip()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    if ":" in host:
+        host = f"[{host}]"
+    query = urlencode({key: value for key, value in params.items() if value not in (None, "")})
+    fragment = quote(str(name or f"{host}:{port}"), safe="")
+    return f"vless://{quote(str(uuid), safe='')}@{host}:{port}?{query}#{fragment}"
+
+
+def _xray_uri(outbound: dict) -> str | None:
+    """Convert an Xray outbound object into a VLESS URI."""
+    if outbound.get("protocol") != "vless":
+        return None
+    try:
+        vnext = outbound["settings"]["vnext"][0]
+        user = vnext["users"][0]
+        host = vnext["address"]
+        port = int(vnext["port"])
+        uuid = user["id"]
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+    stream = outbound.get("streamSettings") or {}
+    network = str(stream.get("network") or "tcp").lower()
+    security = str(stream.get("security") or "none").lower()
+    params = {
+        "encryption": user.get("encryption") or "none",
+        "type": network,
+        "security": security,
+    }
+    if user.get("flow"):
+        params["flow"] = user["flow"]
+
+    if security == "tls":
+        tls = stream.get("tlsSettings") or {}
+        if tls.get("serverName"):
+            params["sni"] = tls["serverName"]
+        if tls.get("fingerprint"):
+            params["fp"] = tls["fingerprint"]
+        if tls.get("alpn"):
+            params["alpn"] = ",".join(tls["alpn"])
+    elif security == "reality":
+        reality = stream.get("realitySettings") or {}
+        if reality.get("serverName"):
+            params["sni"] = reality["serverName"]
+        if reality.get("fingerprint"):
+            params["fp"] = reality["fingerprint"]
+        if reality.get("publicKey"):
+            params["pbk"] = reality["publicKey"]
+        if reality.get("shortId"):
+            params["sid"] = reality["shortId"]
+        if reality.get("spiderX"):
+            params["spx"] = reality["spiderX"]
+
+    if network in ("xhttp", "splithttp"):
+        settings = stream.get("xhttpSettings") or {}
+        for key in ("path", "host", "mode"):
+            if settings.get(key):
+                params[key] = settings[key]
+        if settings.get("extra"):
+            params["extra"] = json.dumps(settings["extra"], ensure_ascii=False)
+    elif network == "ws":
+        settings = stream.get("wsSettings") or {}
+        if settings.get("path"):
+            params["path"] = settings["path"]
+        headers = settings.get("headers") or {}
+        if headers.get("Host"):
+            params["host"] = headers["Host"]
+    elif network == "grpc":
+        service = (stream.get("grpcSettings") or {}).get("serviceName")
+        if service:
+            params["serviceName"] = service
+    elif network == "httpupgrade":
+        settings = stream.get("httpupgradeSettings") or {}
+        if settings.get("path"):
+            params["path"] = settings["path"]
+        if settings.get("host"):
+            params["host"] = settings["host"]
+    elif network == "tcp":
+        header = ((stream.get("tcpSettings") or {}).get("header") or {}).get("type")
+        if header and header != "none":
+            params["headerType"] = header
+
+    name = outbound.get("tag") or f"{host}:{port}"
+    return _build_uri(host, port, uuid, params, name)
+
+
+_NETWORKS = {"tcp", "raw", "ws", "grpc", "xhttp", "splithttp", "httpupgrade", "h2", "http"}
+_VLESS_PROTOCOLS = {"", "vless", "vless-reality", "reality", "tls"}
+_UUID_RE = re.compile(
+    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$"
+)
+
+
+def _generic_uri(item: dict) -> str | None:
+    """Convert a provider-specific node object into a VLESS URI."""
+    uuid = item.get("uuid") or item.get("id")
+    if not isinstance(uuid, str) or not _UUID_RE.fullmatch(uuid.strip()):
+        return None
+    host = item.get("address") or item.get("server") or item.get("hostname")
+    if not host:
+        return None
+    port = item.get("port") or item.get("server_port")
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return None
+
+    protocol = str(item.get("protocol") or "").lower()
+    kind = str(item.get("type") or "").lower()
+    if protocol not in _VLESS_PROTOCOLS and protocol not in _NETWORKS:
+        return None
+    if kind and kind not in _VLESS_PROTOCOLS and kind not in _NETWORKS:
+        return None
+
+    tls = item.get("tls")
+    reality: dict = {}
+    sni = (
+        item.get("sni") or item.get("servername") or item.get("server_name")
+        or item.get("serverName") or item.get("peer")
+    )
+    fingerprint = item.get("fp") or item.get("fingerprint")
+    public_key = item.get("pbk") or item.get("public_key") or item.get("publicKey")
+    short_id = item.get("sid") or item.get("short_id") or item.get("shortId")
+
+    if isinstance(tls, dict):
+        reality = tls.get("reality") or {}
+        if not tls.get("enabled", True):
+            security = "none"
+        elif reality:
+            security = "reality"
+        else:
+            security = "tls"
+        sni = sni or tls.get("server_name") or tls.get("serverName")
+        utls = tls.get("utls") or {}
+        fingerprint = fingerprint or utls.get("fingerprint")
+        public_key = public_key or reality.get("public_key") or reality.get("publicKey")
+        short_id = short_id or reality.get("short_id") or reality.get("shortId")
+    else:
+        security = str(item.get("security") or "").lower()
+        if not security:
+            if public_key:
+                security = "reality"
+            elif tls is True or str(tls).lower() in ("true", "tls"):
+                security = "tls"
+            else:
+                security = "none"
+
+    transport = item.get("transport") if isinstance(item.get("transport"), dict) else {}
+    network = str(transport.get("type") or item.get("network") or "").lower()
+    if not network and kind in _NETWORKS:
+        network = kind
+    if network == "raw":
+        network = "tcp"
+
+    path = item.get("path") or transport.get("path")
+    host_header = transport.get("host") or item.get("host_header") or item.get("header_host")
+    headers = transport.get("headers") or {}
+    if isinstance(headers, dict):
+        host_header = host_header or headers.get("Host") or headers.get("host")
+    service = item.get("serviceName") or transport.get("service_name")
+    extra = item.get("extra") or transport.get("extra")
+
+    params = {
+        "encryption": item.get("encryption") or "none",
+        "security": security,
+    }
+    if network:
+        params["type"] = network
+    if item.get("flow"):
+        params["flow"] = item["flow"]
+    if sni:
+        params["sni"] = sni
+    if fingerprint:
+        params["fp"] = fingerprint
+    if public_key:
+        params["pbk"] = public_key
+    if short_id:
+        params["sid"] = short_id
+    if path:
+        params["path"] = path
+    if host_header:
+        params["host"] = host_header
+    if service:
+        params["serviceName"] = service
+    if isinstance(extra, dict):
+        params["extra"] = json.dumps(extra, ensure_ascii=False)
+
+    name = item.get("name") or item.get("remark") or item.get("remarks") or item.get("tag")
+    if isinstance(name, list):
+        name = " / ".join(str(part) for part in name)
+    return _build_uri(host, port, uuid, params, name or f"{host}:{port}")
+
+
+def links_from_json(data: object) -> list[str]:
+    found: list[str] = []
+
+    def walk(value: object, depth: int = 0) -> None:
+        if depth > 10:
+            return
+        if isinstance(value, dict):
+            uri = _xray_uri(value) or _generic_uri(value)
+            if uri:
+                found.append(uri)
+            for nested in value.values():
+                walk(nested, depth + 1)
+        elif isinstance(value, list):
+            for nested in value:
+                walk(nested, depth + 1)
+        elif isinstance(value, str):
+            if "vless://" in value:
+                for match in re.findall(r"vless://[^\s\"'<>]+", value):
+                    found.append(match.rstrip("),;]"))
+                return
+            compact = re.sub(r"\s+", "", value)
+            if len(compact) < 40 or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
+                return
+            try:
+                decoded = base64.urlsafe_b64decode(
+                    compact + "=" * (-len(compact) % 4)
+                ).decode()
+            except (ValueError, UnicodeDecodeError):
+                return
+            if "vless://" in decoded:
+                for match in re.findall(r"vless://[^\s\"'<>]+", decoded):
+                    found.append(match.rstrip("),;]"))
+            elif decoded.lstrip().startswith(("{", "[")):
+                try:
+                    walk(json.loads(decoded), depth + 1)
+                except json.JSONDecodeError:
+                    pass
+
+    walk(data)
+    return list(dict.fromkeys(found))
 
 
 def read_subscription(path: Path) -> list[str]:
@@ -212,6 +460,16 @@ def make_outbound(uri: str) -> tuple[dict, str]:
     elif network == "grpc":
         service = qvalue(q, "serviceName")
         stream["grpcSettings"] = {"serviceName": service} if service else {}
+
+    elif network == "httpupgrade":
+        settings = {}
+        path = qvalue(q, "path")
+        host = qvalue(q, "host")
+        if path:
+            settings["path"] = path
+        if host:
+            settings["host"] = host
+        stream["httpupgradeSettings"] = settings
 
     elif network == "tcp":
         header = qvalue(q, "headerType", default="none")
