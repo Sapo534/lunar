@@ -680,6 +680,27 @@ def replace_proxy(config: dict, outbound: dict) -> dict:
     return config
 
 
+def _apply_stability_defaults(config: dict) -> None:
+    """Keep DNS and outbound health checks working behind censorship.
+
+    A connectivity probe that is unreachable through the tunnel makes the
+    burst observatory mark every outbound as down, which makes DNS lookups
+    fail intermittently. DNS logging is also what the bypass watcher uses to
+    learn wildcard domain IPs.
+    """
+    log = config.setdefault("log", {})
+    log["loglevel"] = "info"
+    log["dnsLog"] = True
+
+    dns = config.setdefault("dns", {})
+    dns["disableFallback"] = False
+
+    observatory = config.get("burstObservatory")
+    if isinstance(observatory, dict):
+        ping = observatory.setdefault("pingConfig", {})
+        ping["connectivity"] = "https://www.gstatic.com/generate_204"
+
+
 def _config_from_template(node: dict) -> dict:
     ensure_template()
     try:
@@ -687,7 +708,9 @@ def _config_from_template(node: dict) -> dict:
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid template: {exc}") from exc
     outbound, _ = make_outbound(node["uri"])
-    return replace_proxy(config, outbound)
+    config = replace_proxy(config, outbound)
+    _apply_stability_defaults(config)
+    return config
 
 
 def config_id(config: dict) -> str:
@@ -870,6 +893,7 @@ def _runtime_config(node: dict) -> dict:
         tun["tag"] = f"{tun.get('tag', 'tun-in')}-1"
     config.setdefault("inbounds", []).append(tun)
     _merge_dns(config, tun.get("tag", "tun-in"))
+    _apply_stability_defaults(config)
     return config
 
 
