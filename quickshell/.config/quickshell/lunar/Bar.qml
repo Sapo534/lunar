@@ -29,9 +29,6 @@ PanelWindow {
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
     property bool playerOpen: false
 
-    // Each bar shows only the workspace range of its own monitor.
-    readonly property bool isVirtualMonitor: (bar.screen?.name ?? "").startsWith("HEADLESS")
-
     readonly property var players: Mpris.players.values
     readonly property var player: players.find(p => p.isPlaying) ?? players[0] ?? null
 
@@ -117,25 +114,22 @@ PanelWindow {
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            // Workspaces: physical monitor shows 1-5, virtual shows 6-9.
+            // Workspaces: Hyprland keeps this model live, no manual refresh needed
             Row {
                 spacing: 5
                 Layout.alignment: Qt.AlignVCenter
 
                 Repeater {
-                    model: {
-                        const ids = bar.isVirtualMonitor ? [6, 7, 8, 9] : [1, 2, 3, 4, 5]
-                        const specials = Array.from(Hyprland.workspaces.values)
-                            .filter(w => w.name?.startsWith("special:"))
-                            .sort((a, b) => a.id - b.id)
-                        return ids.map(id => ({ id, special: false }))
-                            .concat(specials.map(w => ({ id: w.id, special: true })))
-                    }
+                    model: Array.from(Hyprland.workspaces.values).sort((a, b) => {
+                        const aS = a.name?.startsWith("special:") ?? false
+                        const bS = b.name?.startsWith("special:") ?? false
+                        if (aS !== bS)
+                            return aS ? 1 : -1
+                        return a.id - b.id
+                    })
 
                     delegate: Rectangle {
                         required property var modelData
-                        readonly property var ws: Array.from(Hyprland.workspaces.values)
-                            .find(w => w.id === modelData.id)
                         readonly property bool isActive: modelData.id === Hyprland.focusedWorkspace?.id
 
                         width: 28
@@ -145,7 +139,7 @@ PanelWindow {
 
                         Text {
                             anchors.centerIn: parent
-                            text: modelData.special ? "S" : modelData.id
+                            text: modelData.id > 0 ? modelData.id : "S"
                             color: parent.isActive ? "#111111" : "#999999"
                             font.family: "monospace"
                             font.pixelSize: 12
@@ -154,12 +148,7 @@ PanelWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (ws)
-                                    ws.activate()
-                                else
-                                    Hyprland.dispatch("workspace " + modelData.id)
-                            }
+                            onClicked: modelData.activate()
                         }
                     }
                 }
