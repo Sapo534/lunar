@@ -15,31 +15,6 @@ hl.monitor({
 	vrr = 0,
 })
 
--- Virtual monitor used by Sunshine/Moonlight for streaming.
-hl.monitor({
-	output = "HEADLESS-1",
-	mode = "1920x1080@60",
-	position = "2560x0",
-	scale = 1,
-})
-
--- Physical workspaces stay on the main monitor.
-for i = 1, 5 do
-	hl.workspace_rule({
-		workspace = tostring(i),
-		monitor = "DP-2",
-	})
-end
-
--- Streaming workspaces live on the virtual monitor.
-for i = 6, 9 do
-	hl.workspace_rule({
-		workspace = tostring(i),
-		monitor = "HEADLESS-1",
-		persistent = true,
-	})
-end
-
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------
@@ -53,7 +28,6 @@ local menu = "wofi --show drun"
 -------------------
 
 hl.on("hyprland.start", function()
-	hl.exec_cmd("sh -c 'hyprctl monitors -j | grep -q HEADLESS-1 || hyprctl output create headless'")
 	hl.exec_cmd("qs -p ~/.config/quickshell/lunar")
 	hl.exec_cmd("dunst")
 	hl.exec_cmd("hyprpaper")
