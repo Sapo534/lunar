@@ -15,9 +15,8 @@ Flickable {
     property bool active: false
 
     readonly property var allDevices: Array.from(Networking.devices.values)
-    // Only WifiDevice has scannerEnabled
-    readonly property var wifi: allDevices.find(d => typeof d.scannerEnabled === "boolean") ?? null
-    readonly property var wired: allDevices.filter(d => d !== wifi)
+    readonly property var wifi: allDevices.find(d => d.type === DeviceType.Wifi) ?? null
+    readonly property var wired: allDevices.filter(d => d.type === DeviceType.Wired)
     readonly property var networks: wifi ? Array.from(wifi.networks.values)
         .filter(n => n.name)
         .sort((a, b) => (b.connected - a.connected) || (b.signalStrength - a.signalStrength)) : []
@@ -39,7 +38,7 @@ Flickable {
             Layout.fillWidth: true
 
             Text {
-                text: "WI-FI"
+                text: page.wifi !== null ? "WI-FI" : "NETWORK"
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -66,14 +65,6 @@ Flickable {
                 subtitle: modelData.connected ? "Connected" : "Disconnected"
                 highlighted: modelData.connected
             }
-        }
-
-        Text {
-            visible: page.wifi === null
-            text: "No Wi-Fi adapter"
-            color: "#666666"
-            font.family: "monospace"
-            font.pixelSize: 10
         }
 
         Repeater {

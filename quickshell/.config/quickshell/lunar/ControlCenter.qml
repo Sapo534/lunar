@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Bluetooth
+import Quickshell.Networking
+import Quickshell.Services.Pipewire
 
 PopupWindow {
     id: cc
@@ -15,19 +17,47 @@ PopupWindow {
     property bool hasBacklight: false
     property int brightness: 50
     readonly property bool hasBt: !!Bluetooth.defaultAdapter
+    readonly property var netDevices: Array.from(Networking.devices.values)
+    readonly property bool hasWifi: netDevices.some(d => d.type === DeviceType.Wifi)
+    readonly property bool hasNet: netDevices.some(d => d.type === DeviceType.Wifi
+                                                    || d.type === DeviceType.Wired)
+    readonly property bool hasAudio: Pipewire.defaultAudioSink !== null
+                                     || Pipewire.defaultAudioSource !== null
+    property bool hasVpn: false
     signal requestClose()
 
     anchor.window: barWindow
     anchor.rect.x: barWindow.width - width - 12
     anchor.rect.y: barWindow.height + 8
 
-    implicitWidth: 560
-    implicitHeight: 760
+    readonly property int availWidth: barWindow && barWindow.screen
+        ? barWindow.screen.width - 24 : 560
+    readonly property int availHeight: barWindow && barWindow.screen
+        ? barWindow.screen.height - barWindow.height - 24 : 760
+    implicitWidth: Math.min(560, Math.max(320, availWidth))
+    implicitHeight: Math.min(760, Math.max(400, availHeight))
     visible: open || card.opacity > 0.01   // keep alive for the fade-out
     color: "transparent"
 
-    onOpenChanged: if (open) brightnessProc.running = true
-    onHasBtChanged: if (!hasBt && tab === 2) tab = 0
+    onOpenChanged: if (open) {
+        brightnessProc.running = true
+        vpnCheck.running = true
+    }
+
+    // Never leave the UI on a tab the machine cannot provide.
+    function ensureTab() {
+        const available = [hasAudio, hasNet, hasBt, hasVpn, true, true]
+        if (available[tab]) return
+        for (let i = 0; i < available.length; ++i)
+            if (available[i]) { tab = i; return }
+        tab = 0
+    }
+
+    onHasAudioChanged: ensureTab()
+    onHasNetChanged: ensureTab()
+    onHasBtChanged: ensureTab()
+    onHasVpnChanged: ensureTab()
+    Component.onCompleted: ensureTab()
 
     // Click outside closes it. If the popup closes instantly on open,
     // delete this block and set grabFocus: true instead.
@@ -38,20 +68,31 @@ PopupWindow {
     }
 
     // brightnessctl only exists for backlights (laptops). Hidden when absent.
+    // Filter by class: plain `-m` also matches LEDs on desktops.
     Process {
         id: brightnessProc
-        command: ["brightnessctl", "-m"]
+        command: ["brightnessctl", "-l", "-c", "backlight", "-m"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 const m = text.trim().match(/(\d+)%/)
-                if (m) {
-                    cc.hasBacklight = true
-                    if (!brightnessSlider.pressed)
-                        cc.brightness = Number(m[1])
-                }
+                if (!m) return
+                cc.hasBacklight = true
+                if (!brightnessSlider.pressed)
+                    cc.brightness = Number(m[1])
             }
         }
+        onExited: function(code) {
+            if (code !== 0) cc.hasBacklight = false
+        }
+    }
+
+    // VPN tab makes no sense without the backend CLI.
+    Process {
+        id: vpnCheck
+        command: ["test", "-x", Quickshell.env("HOME") + "/.local/bin/xray-servers"]
+        running: true
+        onExited: function(code) { cc.hasVpn = code === 0 }
     }
 
     Timer {
@@ -106,16 +147,15 @@ PopupWindow {
                 Btn { label: "×"; implicitWidth: 28; onClicked: cc.requestClose() }
             }
 
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: 6
-                Btn { label: "AUDIO"; active: cc.tab === 0; onClicked: cc.tab = 0 }
-                Btn { label: "NETWORK"; active: cc.tab === 1; onClicked: cc.tab = 1 }
+                Btn { label: "AUDIO"; visible: cc.hasAudio; active: cc.tab === 0; onClicked: cc.tab = 0 }
+                Btn { label: "NETWORK"; visible: cc.hasNet; active: cc.tab === 1; onClicked: cc.tab = 1 }
                 Btn { label: "BLUETOOTH"; visible: cc.hasBt; active: cc.tab === 2; onClicked: cc.tab = 2 }
-                Btn { label: "VPN"; active: cc.tab === 3; onClicked: cc.tab = 3 }
+                Btn { label: "VPN"; visible: cc.hasVpn; active: cc.tab === 3; onClicked: cc.tab = 3 }
                 Btn { label: "MONITOR"; active: cc.tab === 5; onClicked: cc.tab = 5 }
                 Btn { label: "POWER"; active: cc.tab === 4; onClicked: cc.tab = 4 }
-                Item { Layout.fillWidth: true }
             }
 
             Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
