@@ -68,7 +68,7 @@
     },
     {
       "type": "cpu",
-      "format": "intel core i5 10400 @ {7}",
+      "format": "{name} @ {freq-max}",
       "key": "   CPU",
       "keyColor": "cyan"
     },
