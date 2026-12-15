@@ -109,7 +109,9 @@ PanelWindow {
             spacing: 16
 
             Text {
-                text: "S A P O"
+                readonly property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
+                visible: username !== ""
+                text: Array.from(username.toUpperCase()).join(" ")
                 color: "#ffffff"
                 font.family: "monospace"
                 font.bold: true
