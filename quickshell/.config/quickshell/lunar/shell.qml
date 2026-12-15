@@ -1,6 +1,8 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "bar"
+import "services"
 
 ShellRoot {
     id: shell

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services"
 
 // Компактные показатели в баре. Клик — открыть/закрыть вкладку MONITOR в CC.
 Rectangle {

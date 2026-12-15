@@ -6,6 +6,9 @@ import Quickshell.Services.SystemTray
 import Quickshell.Services.Pipewire
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
+import "../clock"
+import "../controlcenter"
+import "../player"
 
 PanelWindow {
     id: bar

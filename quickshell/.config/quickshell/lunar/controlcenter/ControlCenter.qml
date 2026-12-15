@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
+import "../components"
 
 PopupWindow {
     id: cc

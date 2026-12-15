@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import "../components"
+import "../services"
 
 Flickable {
     id: page
