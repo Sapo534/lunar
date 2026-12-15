@@ -1,10 +1,11 @@
 import QtQuick
+import "../services"
 
 // Бегущая строка: если текст не влезает — едет до конца, пауза, обратно.
 Item {
     id: m
     property string text: ""
-    property color color: "#cccccc"
+    property color color: Theme.secondary
     property int pixelSize: 11
     property int maxWidth: 170
     property int speed: 25   // мс на пиксель

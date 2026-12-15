@@ -19,7 +19,7 @@ ColumnLayout {
 
         Text {
             text: s.title
-            color: "#777777"
+            color: Theme.muted
             font.family: "monospace"
             font.letterSpacing: 1.4
             font.pixelSize: 9
@@ -29,7 +29,7 @@ ColumnLayout {
 
         Text {
             text: s.audio ? (s.audio.muted ? I18n.t("MUTED") : Math.round(s.audio.volume * 100) + "%") : "—"
-            color: "#ffffff"
+            color: Theme.text
             font.family: "monospace"
             font.pixelSize: 12
         }

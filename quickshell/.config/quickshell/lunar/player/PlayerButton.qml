@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import "../services"
 
 Rectangle {
     id: b
@@ -16,7 +17,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 26
     radius: 4
-    color: open ? "#eeeeee" : (m.containsMouse ? "#2a2a2a" : "#202020")
+    color: open ? Theme.accent : (m.containsMouse ? Theme.hover : Theme.control)
 
     RowLayout {
         id: row
@@ -33,7 +34,7 @@ Rectangle {
 
         Marquee {
             text: b.player ? (b.player.trackTitle || b.player.identity) : ""
-            color: b.open ? "#111111" : "#cccccc"
+            color: b.open ? Theme.accentText : Theme.secondary
             maxWidth: 170
         }
     }

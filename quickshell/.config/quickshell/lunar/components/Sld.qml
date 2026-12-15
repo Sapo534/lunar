@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "../services"
 
 Slider {
     id: s
@@ -13,13 +14,13 @@ Slider {
         width: s.availableWidth
         height: 4
         radius: 2
-        color: "#292929"
+        color: Theme.track
 
         Rectangle {
             width: s.visualPosition * parent.width
             height: parent.height
             radius: 2
-            color: "#e8e8e8"
+            color: Theme.accent
         }
     }
 
@@ -29,8 +30,8 @@ Slider {
         width: 12
         height: 12
         radius: 6
-        color: s.pressed ? "#ffffff" : "#d8d8d8"
+        color: s.pressed ? Theme.text : Theme.secondary
         border.width: 2
-        border.color: "#101010"
+        border.color: Theme.background
     }
 }

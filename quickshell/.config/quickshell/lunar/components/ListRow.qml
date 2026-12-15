@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services"
 
 Rectangle {
     id: r
@@ -15,9 +16,9 @@ Rectangle {
 
     implicitHeight: 42
     radius: 6
-    color: m.containsMouse ? "#242424" : "#171717"
+    color: m.containsMouse ? Theme.hover : Theme.surface
     border.width: 1
-    border.color: highlighted ? "#e8e8e8" : selected ? "#8a8a8a" : "#303030"
+    border.color: highlighted ? Theme.accent : selected ? Theme.muted : Theme.border
 
     RowLayout {
         anchors.fill: parent
@@ -40,7 +41,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: r.title
-                color: "#eeeeee"
+                color: Theme.text
                 font.family: "monospace"
                 font.pixelSize: 11
                 elide: Text.ElideRight
@@ -49,7 +50,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: r.subtitle !== ""
                 text: r.subtitle
-                color: "#808080"
+                color: Theme.muted
                 font.family: "monospace"
                 font.pixelSize: 9
                 elide: Text.ElideRight
@@ -58,7 +59,7 @@ Rectangle {
 
         Text {
             text: r.trailing
-            color: "#999999"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 10
         }

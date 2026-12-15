@@ -15,7 +15,7 @@ Flickable {
     property bool active: false
 
     component Cap: Text {
-        color: "#777777"
+        color: Theme.muted
         font.family: "monospace"
         font.letterSpacing: 1.4
         font.pixelSize: 9
@@ -25,9 +25,9 @@ Flickable {
         id: kv
         property string k: ""
         property string v: ""
-        Text { text: kv.k; color: "#777777"; font.family: "monospace"; font.pixelSize: 10 }
+        Text { text: kv.k; color: Theme.muted; font.family: "monospace"; font.pixelSize: 10 }
         Item { Layout.fillWidth: true }
-        Text { text: kv.v; color: "#dddddd"; font.family: "monospace"; font.pixelSize: 10 }
+        Text { text: kv.v; color: Theme.text; font.family: "monospace"; font.pixelSize: 10 }
     }
 
     ColumnLayout {
@@ -46,7 +46,7 @@ Flickable {
                 Text {
                     Layout.fillWidth: true
                     text: SysStats.cpuModel
-                    color: "#555555"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 9
                     elide: Text.ElideRight
@@ -54,7 +54,7 @@ Flickable {
                 Text {
                     text: Math.round(SysStats.cpu) + "%"
                         + (SysStats.cpuTemp >= 0 ? "  ·  " + Math.round(SysStats.cpuTemp) + "°C" : "")
-                    color: "#ffffff"
+                    color: Theme.text
                     font.family: "monospace"
                     font.pixelSize: 12
                 }
@@ -70,7 +70,7 @@ Flickable {
 
             Text {
                 text: I18n.t("—— LOAD %     ┄┄ TEMP °C     60 s")
-                color: "#555555"
+                color: Theme.muted
                 font.family: "monospace"
                 font.pixelSize: 9
             }
@@ -91,14 +91,14 @@ Flickable {
                         width: 16
                         height: 30
                         radius: 2
-                        color: "#202020"
+                        color: Theme.control
 
                         Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: parent.height * coreBar.v / 100
                             radius: 2
-                            color: coreBar.v >= 90 ? "#ff7a7a" : "#e8e8e8"
+                            color: coreBar.v >= 90 ? Theme.error : Theme.accent
                             Behavior on height { NumberAnimation { duration: 200 } }
                         }
                     }
@@ -118,7 +118,7 @@ Flickable {
                 Text {
                     Layout.fillWidth: true
                     text: SysStats.gpuName
-                    color: "#555555"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 9
                     elide: Text.ElideRight
@@ -126,7 +126,7 @@ Flickable {
                 Text {
                     text: Math.round(SysStats.gpu) + "%"
                         + (SysStats.gpuTemp >= 0 ? "  ·  " + Math.round(SysStats.gpuTemp) + "°C" : "")
-                    color: "#ffffff"
+                    color: Theme.text
                     font.family: "monospace"
                     font.pixelSize: 12
                 }
@@ -163,7 +163,7 @@ Flickable {
                 Item { Layout.fillWidth: true }
                 Text {
                     text: SysStats.fmtKiB(SysStats.ramUsed) + " / " + SysStats.fmtKiB(SysStats.ramTotal)
-                    color: "#ffffff"
+                    color: Theme.text
                     font.family: "monospace"
                     font.pixelSize: 12
                 }
@@ -181,9 +181,9 @@ Flickable {
                     subText: I18n.t("RAM")
                     segments: SysStats.ramTotal > 0 ? [
                         { value: SysStats.ramUsed / SysStats.ramTotal,
-                          color: SysStats.ramPct >= 90 ? "#ff7a7a" : "#e8e8e8" },
+                          color: SysStats.ramPct >= 90 ? Theme.error : Theme.accent },
                         { value: Math.min(SysStats.ramCached, SysStats.ramTotal - SysStats.ramUsed) / SysStats.ramTotal,
-                          color: "#5a5a5a" }
+                          color: Theme.muted }
                     ] : []
                 }
 
@@ -216,7 +216,7 @@ Flickable {
                         Layout.fillWidth: true
                         visible: SysStats.swapTotal > 0
                         value: SysStats.swapTotal > 0 ? SysStats.swapUsed / SysStats.swapTotal : 0
-                        fill: "#9a9a9a"
+                        fill: Theme.muted
                     }
                 }
             }
@@ -240,7 +240,7 @@ Flickable {
                 Item { Layout.fillWidth: true }
                 Text {
                     text: I18n.t("BAR — show in the bar")
-                    color: "#555555"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 9
                 }
@@ -265,7 +265,7 @@ Flickable {
                         centerSize: 10
                         live: page.active
                         centerText: diskRow.d ? Math.round(diskRow.frac * 100) + "" : ""
-                        segments: diskRow.d ? [{ value: diskRow.frac, color: diskRow.frac >= 0.9 ? "#ff7a7a" : "#e8e8e8" }] : []
+                        segments: diskRow.d ? [{ value: diskRow.frac, color: diskRow.frac >= 0.9 ? Theme.error : Theme.accent }] : []
                     }
 
                     ColumnLayout {
@@ -275,7 +275,7 @@ Flickable {
                         Text {
                             Layout.fillWidth: true
                             text: diskRow.modelData
-                            color: "#eeeeee"
+                            color: Theme.text
                             font.family: "monospace"
                             font.pixelSize: 11
                             elide: Text.ElideRight
@@ -286,7 +286,7 @@ Flickable {
                                 ? SysStats.fmtBytes(diskRow.d.used) + " / " + SysStats.fmtBytes(diskRow.d.size)
                                   + " · " + diskRow.d.fs + " · " + diskRow.d.source
                                 : ""
-                            color: "#808080"
+                            color: Theme.muted
                             font.family: "monospace"
                             font.pixelSize: 9
                             elide: Text.ElideRight
@@ -313,7 +313,7 @@ Flickable {
                 Item { Layout.fillWidth: true }
                 Text {
                     text: I18n.t(SysStats.batState).toUpperCase()
-                    color: "#999999"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 10
                 }
@@ -325,7 +325,7 @@ Flickable {
 
                 Text {
                     text: Math.round(SysStats.batPct) + "%"
-                    color: "#ffffff"
+                    color: Theme.text
                     font.family: "monospace"
                     font.bold: true
                     font.pixelSize: 22
@@ -335,7 +335,7 @@ Flickable {
                     Layout.preferredHeight: 10
                     radius: 5
                     value: SysStats.batPct / 100
-                    fill: SysStats.batPct <= 15 && !SysStats.charging ? "#ff7a7a" : "#e8e8e8"
+                    fill: SysStats.batPct <= 15 && !SysStats.charging ? Theme.error : Theme.accent
                 }
             }
 
@@ -376,7 +376,7 @@ Flickable {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: I18n.t("Use BAR next to a disk to show it in the bar. Config: ~/.config/lunar/monitor.json")
-                color: "#555555"
+                color: Theme.muted
                 font.family: "monospace"
                 font.pixelSize: 9
             }

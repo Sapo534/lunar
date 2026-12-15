@@ -41,7 +41,7 @@ Flickable {
 
             Text {
                 text: page.wifi !== null ? "WI-FI" : I18n.t("NETWORK")
-                color: "#777777"
+                color: Theme.muted
                 font.family: "monospace"
                 font.letterSpacing: 1.4
                 font.pixelSize: 9

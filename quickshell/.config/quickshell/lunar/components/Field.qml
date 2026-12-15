@@ -1,4 +1,5 @@
 import QtQuick
+import "../services"
 
 Rectangle {
     id: f
@@ -15,9 +16,9 @@ Rectangle {
     implicitHeight: 28
     implicitWidth: 80
     radius: 5
-    color: "#202020"
+    color: Theme.control
     border.width: 1
-    border.color: input.activeFocus ? "#e8e8e8" : "#3a3a3a"
+    border.color: input.activeFocus ? Theme.accent : Theme.border
 
     TextInput {
         id: input
@@ -25,7 +26,9 @@ Rectangle {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         verticalAlignment: TextInput.AlignVCenter
-        color: "#ffffff"
+        color: Theme.text
+        selectionColor: Theme.accent
+        selectedTextColor: Theme.accentText
         selectByMouse: true
         clip: true
         font.family: "monospace"
@@ -38,7 +41,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         visible: input.text === ""
         text: f.placeholder
-        color: "#555555"
+        color: Theme.muted
         font.family: "monospace"
         font.pixelSize: 11
     }

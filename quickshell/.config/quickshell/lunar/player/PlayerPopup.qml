@@ -74,9 +74,9 @@ PopupWindow {
         anchors.fill: parent
         anchors.margins: 1
         radius: 11
-        color: "#101010"
+        color: Theme.background
         border.width: 1
-        border.color: "#383838"
+        border.color: Theme.border
 
         opacity: pp.open ? 1 : 0
         scale: pp.open ? 1 : 0.97
@@ -104,7 +104,7 @@ PopupWindow {
                 }
                 Text {
                     text: pp.sourceName.toUpperCase()
-                    color: "#777777"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.letterSpacing: 1.4
                     font.pixelSize: 9
@@ -117,9 +117,9 @@ PopupWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 240
                 radius: 6
-                color: "#171717"
+                color: Theme.surface
                 border.width: 1
-                border.color: "#303030"
+                border.color: Theme.border
                 clip: true
 
                 Image {
@@ -152,7 +152,7 @@ PopupWindow {
                     anchors.centerIn: parent
                     visible: cover.status !== Image.Ready
                     text: I18n.t("NO COVER")
-                    color: "#555555"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 10
                 }
@@ -166,13 +166,13 @@ PopupWindow {
                 Marquee {
                     Layout.fillWidth: true
                     text: pp.player ? (pp.player.trackTitle || pp.player.identity) : ""
-                    color: "#f2f2f2"
+                    color: Theme.text
                     pixelSize: 13
                 }
                 Marquee {
                     Layout.fillWidth: true
                     text: pp.player?.trackArtist || "—"
-                    color: "#888888"
+                    color: Theme.muted
                     pixelSize: 10
                     opacity: pp.player?.trackArtist ? 1 : 0.35
                 }
@@ -186,7 +186,7 @@ PopupWindow {
 
                 Text {
                     text: pp.fmt(pp.player?.position)
-                    color: "#888888"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 9
                 }
@@ -199,7 +199,7 @@ PopupWindow {
                 }
                 Text {
                     text: pp.fmt(pp.knownLength)
-                    color: "#888888"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 9
                 }
@@ -246,7 +246,7 @@ PopupWindow {
                 Item { Layout.fillWidth: true }
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
             // Громкость плеера (не глобальная)
             ColumnLayout {
@@ -257,7 +257,7 @@ PopupWindow {
 
                 Text {
                     text: I18n.t("PLAYER VOLUME")
-                    color: "#777777"
+                    color: Theme.muted
                     font.family: "monospace"
                     font.letterSpacing: 1.4
                     font.pixelSize: 9
@@ -277,9 +277,9 @@ PopupWindow {
                         Layout.preferredWidth: 54
                         Layout.preferredHeight: 26
                         radius: 5
-                        color: "#202020"
+                        color: Theme.control
                         border.width: 1
-                        border.color: volInput.activeFocus ? "#e8e8e8" : "#3a3a3a"
+                        border.color: volInput.activeFocus ? Theme.accent : Theme.border
 
                         TextInput {
                             id: volInput
@@ -288,7 +288,9 @@ PopupWindow {
                             anchors.rightMargin: 16
                             horizontalAlignment: TextInput.AlignRight
                             verticalAlignment: TextInput.AlignVCenter
-                            color: "#ffffff"
+                            color: Theme.text
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.accentText
                             selectByMouse: true
                             font.family: "monospace"
                             font.pixelSize: 11
@@ -313,7 +315,7 @@ PopupWindow {
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
                             text: "%"
-                            color: "#777777"
+                            color: Theme.muted
                             font.family: "monospace"
                             font.pixelSize: 11
                         }

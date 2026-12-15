@@ -427,7 +427,7 @@ Flickable {
 
             Text {
                 text: "XRAY · VLESS / XHTTP"
-                color: "#777777"
+                color: Theme.muted
                 font.family: "monospace"
                 font.letterSpacing: 1.4
                 font.pixelSize: 9
@@ -444,7 +444,7 @@ Flickable {
             visible: page.message !== null
             text: page.messageText(page.message)
             textFormat: Text.PlainText
-            color: page.message?.error ? "#e08a8a" : "#8fbf8f"
+            color: page.message?.error ? Theme.error : Theme.success
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -455,8 +455,8 @@ Flickable {
             visible: page.speedTesting || page.speedResult !== null
             text: I18n.t("SPEED") + " · " + page.speedFor + " · "
                 + (page.speedTesting ? I18n.t("testing…") : page.speedText(page.speedResult))
-            color: page.speedTesting ? "#999999"
-                 : page.speedResult?.state === "OK" ? "#8fbf8f" : "#c9a86a"
+            color: page.speedTesting ? Theme.muted
+                 : page.speedResult?.state === "OK" ? Theme.success : Theme.warning
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -473,14 +473,14 @@ Flickable {
             onClicked: page.toggleService()
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
 
         RowLayout {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
                 text: I18n.t("SERVERS") + (page.nodeCount ? " · " + page.nodeCount : "")
-                color: "#777777"
+                color: Theme.muted
                 font.family: "monospace"
                 font.letterSpacing: 1.4
                 font.pixelSize: 9
@@ -489,13 +489,13 @@ Flickable {
             Text {
                 visible: page.activeSel === null && page.configNode !== "" && !page.activeKnown
                 text: I18n.t("custom config")
-                color: "#c9a86a"
+                color: Theme.warning
                 font.family: "monospace"
                 font.pixelSize: 9
             }
             Text {
                 text: I18n.t(page.serversOpen ? "HIDE" : "SHOW")
-                color: "#999999"
+                color: Theme.muted
                 font.family: "monospace"
                 font.pixelSize: 9
                 MouseArea {
@@ -512,7 +512,7 @@ Flickable {
             visible: page.listError !== null
             text: page.messageText(page.listError)
             textFormat: Text.PlainText
-            color: "#e08a8a"
+            color: Theme.error
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -560,7 +560,7 @@ Flickable {
                                     return (rowItem.modelData.collapsed ? "▸ " : "▾ ")
                                         + label.text.toUpperCase() + " · " + rowItem.modelData.count
                                 }
-                                color: rowItem.modelData.error ? "#c9a86a" : "#777777"
+                                color: rowItem.modelData.error ? Theme.warning : Theme.muted
                                 font.family: "monospace"
                                 font.letterSpacing: 1
                                 font.pixelSize: 8
@@ -569,7 +569,7 @@ Flickable {
                             Text {
                                 visible: !!rowItem.modelData.error
                                 text: "!"
-                                color: "#c9a86a"
+                                color: Theme.warning
                                 font.family: "monospace"
                                 font.pixelSize: 9
                             }
@@ -624,7 +624,7 @@ Flickable {
             wrapMode: Text.Wrap
             visible: page.profiles.length === 0 && !page.listError
             text: I18n.t("No servers. Add a vless:// link or subscription below.")
-            color: "#555555"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -634,17 +634,17 @@ Flickable {
             wrapMode: Text.Wrap
             visible: page.rows.length > 0 && page.serversOpen
             text: I18n.t("Click to select · Double-click to apply · Right-click to remove")
-            color: "#555555"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
 
         Text {
             Layout.fillWidth: true
             text: I18n.t("IMPORT · VLESS / SUBSCRIPTION")
-            color: "#777777"
+            color: Theme.muted
             font.family: "monospace"
             font.letterSpacing: 1.4
             font.pixelSize: 9
@@ -673,12 +673,12 @@ Flickable {
             Btn { label: I18n.t("ADD SUB"); onClicked: page.importSubscription() }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
 
         // ── Приложения: запуск мимо туннеля ──
         Text {
             text: I18n.t("APPS · BYPASS VPN")
-            color: "#777777"
+            color: Theme.muted
             font.family: "monospace"
             font.letterSpacing: 1.4
             font.pixelSize: 9
@@ -705,12 +705,12 @@ Flickable {
             wrapMode: Text.Wrap
             visible: page.bypassApps.length === 0
             text: I18n.t("No apps. Add “Name|command” lines to ~/.config/vpn-bypass/apps.txt")
-            color: "#555555"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
 
         // ── IP / подсети / домены ──
         RowLayout {
@@ -719,7 +719,7 @@ Flickable {
             Text {
                 Layout.fillWidth: true
                 text: I18n.t("BYPASS · IP / DOMAINS")
-                color: "#777777"
+                color: Theme.muted
                 font.family: "monospace"
                 font.letterSpacing: 1.4
                 font.pixelSize: 9
@@ -761,7 +761,7 @@ Flickable {
             wrapMode: Text.Wrap
             text: (page.bypassEntries.length ? I18n.t("Right-click an entry to remove it.") + " " : "")
                 + I18n.t("Copy a domain or IP and click + CLIPBOARD.")
-            color: "#555555"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9
         }

@@ -58,9 +58,9 @@ PopupWindow {
         anchors.fill: parent
         anchors.margins: 1
         radius: 11
-        color: "#101010"
+        color: Theme.background
         border.width: 1
-        border.color: "#383838"
+        border.color: Theme.border
 
         opacity: cp.open ? 1 : 0
         scale: cp.open ? 1 : 0.97
@@ -80,7 +80,7 @@ PopupWindow {
                     spacing: 3
                     Text {
                         text: I18n.t("TIME & PLANNER")
-                        color: "#f2f2f2"
+                        color: Theme.text
                         font.family: "monospace"
                         font.bold: true
                         font.letterSpacing: 1.2
@@ -89,7 +89,7 @@ PopupWindow {
                     Text {
                         text: new Date(cp.svc.nowMs).toLocaleDateString(I18n.locale,
                             I18n.russian ? "dddd, d MMMM yyyy" : "dddd, MMMM d, yyyy").toUpperCase()
-                        color: "#666666"
+                        color: Theme.muted
                         font.family: "monospace"
                         font.pixelSize: 9
                         font.letterSpacing: 0.8
@@ -117,7 +117,7 @@ PopupWindow {
                 onClicked: cp.svc.dismiss()
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
             StackLayout {
                 Layout.fillWidth: true
@@ -141,7 +141,7 @@ PopupWindow {
                         Text {
                             text: I18n.locale.standaloneMonthName(cp.viewMonth.getMonth()).toUpperCase()
                                 + " " + cp.viewMonth.getFullYear()
-                            color: "#eeeeee"
+                            color: Theme.text
                             font.family: "monospace"
                             font.letterSpacing: 1.2
                             font.pixelSize: 12
@@ -175,7 +175,7 @@ PopupWindow {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
                                 text: I18n.locale.dayName((cp.firstDay + index) % 7, Locale.ShortFormat).toUpperCase()
-                                color: "#666666"
+                                color: Theme.muted
                                 font.family: "monospace"
                                 font.pixelSize: 9
                                 font.letterSpacing: 1
@@ -195,14 +195,14 @@ PopupWindow {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 30
                                 radius: 5
-                                color: sel ? "#e8e8e8" : (cm.containsMouse ? "#242424" : "transparent")
+                                color: sel ? Theme.accent : (cm.containsMouse ? Theme.hover : "transparent")
                                 border.width: (key === cp.today && !sel) ? 1 : 0
-                                border.color: "#777777"
+                                border.color: Theme.muted
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: cell.d.getDate()
-                                    color: cell.sel ? "#111111" : (cell.inMonth ? "#dddddd" : "#555555")
+                                    color: cell.sel ? Theme.accentText : (cell.inMonth ? Theme.text : Theme.muted)
                                     font.family: "monospace"
                                     font.pixelSize: 11
                                 }
@@ -216,7 +216,7 @@ PopupWindow {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 3
-                                    color: cell.sel ? "#111111" : "#e8e8e8"
+                                    color: cell.sel ? Theme.accentText : Theme.accent
                                 }
 
                                 MouseArea {
@@ -230,11 +230,11 @@ PopupWindow {
                         }
                     }
 
-                    Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
                     Text {
                         text: I18n.t("PLANNER") + " · " + I18n.shortDate(new Date(cp.selected + "T00:00:00"))
-                        color: "#777777"
+                        color: Theme.muted
                         font.family: "monospace"
                         font.letterSpacing: 1.4
                         font.pixelSize: 9
@@ -274,7 +274,7 @@ PopupWindow {
                                 text: cp.svc.eventsOn(cp.selected).length === 0
                                     ? I18n.t("No events for this day.")
                                     : I18n.t("Click to mark as done, right-click to delete.")
-                                color: "#555555"
+                                color: Theme.muted
                                 font.family: "monospace"
                                 font.pixelSize: 9
                             }
@@ -331,18 +331,18 @@ PopupWindow {
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: Qt.formatTime(new Date(cp.svc.nowMs), "HH:mm:ss")
-                            color: "#ffffff"
+                            color: Theme.text
                             font.family: "monospace"
                             font.pixelSize: 38
                             font.bold: true
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: "#292929" }
+                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: Theme.border }
 
                         // ── таймер ──
                         Text {
                             text: I18n.t("TIMER")
-                            color: "#777777"
+                            color: Theme.muted
                             font.family: "monospace"
                             font.letterSpacing: 1.4
                             font.pixelSize: 9
@@ -355,7 +355,7 @@ PopupWindow {
 
                             Text {
                                 text: cp.svc.dur(cp.svc.timerLeft)
-                                color: "#ffffff"
+                                color: Theme.text
                                 opacity: cp.svc.timerRunning ? 1 : 0.5
                                 font.family: "monospace"
                                 font.pixelSize: 24
@@ -375,12 +375,12 @@ PopupWindow {
                             visible: cp.svc.timerActive
                             height: 4
                             radius: 2
-                            color: "#292929"
+                            color: Theme.track
 
                             Rectangle {
                                 height: parent.height
                                 radius: 2
-                                color: "#e8e8e8"
+                                color: Theme.accent
                                 width: cp.svc.timerTotal > 0
                                     ? Math.min(1, cp.svc.timerLeft / cp.svc.timerTotal) * parent.width : 0
                             }
@@ -427,12 +427,12 @@ PopupWindow {
                             Item { Layout.fillWidth: true }
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: "#292929" }
+                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: Theme.border }
 
                         // ── будильники ──
                         Text {
                             text: I18n.t("ALARMS")
-                            color: "#777777"
+                            color: Theme.muted
                             font.family: "monospace"
                             font.letterSpacing: 1.4
                             font.pixelSize: 9
@@ -459,7 +459,7 @@ PopupWindow {
                             text: cp.svc.alarms.length === 0
                                 ? I18n.t("No alarms.")
                                 : I18n.t("Click to toggle, right-click to delete.")
-                            color: "#555555"
+                            color: Theme.muted
                             font.family: "monospace"
                             font.pixelSize: 9
                         }

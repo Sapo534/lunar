@@ -16,7 +16,7 @@ BarPopup {
             Text {
                 Layout.fillWidth: true
                 text: I18n.t("SYSTEM MONITOR")
-                color: "#f2f2f2"
+                color: Theme.text
                 font.family: "monospace"
                 font.bold: true
                 font.letterSpacing: 1.2

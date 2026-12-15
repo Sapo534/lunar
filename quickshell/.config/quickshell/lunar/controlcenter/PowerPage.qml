@@ -37,7 +37,7 @@ Flickable {
 
         Text {
             text: I18n.t("POWER")
-            color: "#777777"
+            color: Theme.muted
             font.family: "monospace"
             font.letterSpacing: 1.4
             font.pixelSize: 9

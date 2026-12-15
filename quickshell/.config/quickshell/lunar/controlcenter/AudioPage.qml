@@ -31,7 +31,7 @@ Flickable {
             onPick: n => Pipewire.preferredDefaultAudioSink = n
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
+        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
         AudioSection {
             Layout.fillWidth: true

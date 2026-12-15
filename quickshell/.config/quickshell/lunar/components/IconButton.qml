@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import "../services"
 
 Button {
     id: button
@@ -15,7 +16,7 @@ Button {
     icon.source: Qt.resolvedUrl("../icons/" + glyph + ".svg")
     icon.width: 20
     icon.height: 20
-    icon.color: active ? "#111111" : (hovered ? "#ffffff" : "#bcbcbc")
+    icon.color: active ? Theme.accentText : (hovered ? Theme.text : Theme.secondary)
     opacity: enabled ? 1 : 0.4
     Accessible.name: text
     ToolTip.text: text
@@ -24,10 +25,9 @@ Button {
 
     background: Rectangle {
         radius: 7
-        color: button.active ? "#eeeeee" : button.down ? "#383838"
-             : button.hovered ? "#292929" : "#1c1c1c"
+        color: button.active ? Theme.accent : (button.hovered || button.down ? Theme.hover : Theme.control)
         border.width: button.visualFocus ? 1 : 0
-        border.color: "#888888"
+        border.color: Theme.muted
     }
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }

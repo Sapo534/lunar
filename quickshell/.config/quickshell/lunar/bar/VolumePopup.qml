@@ -25,7 +25,7 @@ BarPopup {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: channel.audio ? Math.round(channel.audio.volume * 100) + "%" : "—"
-            color: channel.muted ? "#999999" : "#eeeeee"
+            color: channel.muted ? Theme.muted : Theme.text
             font.family: "monospace"
             font.pixelSize: 11
         }
@@ -50,14 +50,14 @@ BarPopup {
                 width: 16
                 height: slider.height
                 radius: 8
-                color: "#292929"
+                color: Theme.track
 
                 Rectangle {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: slider.position * parent.height
                     radius: 8
-                    color: channel.muted ? "#666666" : "#e8e8e8"
+                    color: channel.muted ? Theme.muted : Theme.accent
                 }
             }
             handle: Rectangle {
@@ -66,8 +66,8 @@ BarPopup {
                 width: 24
                 height: 6
                 radius: 3
-                color: slider.pressed ? "#ffffff" : "#cccccc"
-                border.color: "#101010"
+                color: slider.pressed ? Theme.text : Theme.secondary
+                border.color: Theme.background
             }
         }
 
@@ -87,7 +87,7 @@ BarPopup {
         spacing: 12
 
         Channel { node: Pipewire.defaultAudioSink; glyph: "speaker"; label: I18n.t("Audio output") }
-        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#292929" }
+        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: Theme.border }
         Channel { node: Pipewire.defaultAudioSource; glyph: "mic"; label: I18n.t("Microphone") }
     }
 }

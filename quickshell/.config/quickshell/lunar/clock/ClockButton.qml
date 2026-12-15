@@ -18,7 +18,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 26
     radius: 4
-    color: lit ? "#eeeeee" : (m.containsMouse ? "#2a2a2a" : "#202020")
+    color: lit ? Theme.accent : (m.containsMouse ? Theme.hover : Theme.control)
 
     RowLayout {
         id: row
@@ -28,7 +28,7 @@ Rectangle {
         Text {
             visible: b.svc?.timerActive ?? false
             text: b.svc ? "T " + b.svc.dur(b.svc.timerLeft) : ""
-            color: b.lit ? "#111111" : "#cccccc"
+            color: b.lit ? Theme.accentText : Theme.secondary
             opacity: (b.svc?.timerRunning ?? false) ? 1 : 0.5
             font.family: "monospace"
             font.pixelSize: 11
@@ -36,14 +36,14 @@ Rectangle {
 
         Text {
             text: I18n.shortDate(b.now)
-            color: b.lit ? "#444444" : "#888888"
+            color: b.lit ? Theme.accentMuted : Theme.muted
             font.family: "monospace"
             font.pixelSize: 11
         }
 
         Text {
             text: Qt.formatDateTime(b.now, "HH:mm:ss")
-            color: b.lit ? "#111111" : "#ffffff"
+            color: b.lit ? Theme.accentText : Theme.text
             font.family: "monospace"
             font.pixelSize: 13
         }

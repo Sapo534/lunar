@@ -19,7 +19,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 18
     implicitHeight: 26
     radius: 4
-    color: open ? "#eeeeee" : (m.containsMouse ? "#2a2a2a" : "#202020")
+    color: open ? Theme.accent : (m.containsMouse ? Theme.hover : Theme.control)
 
     function join(a, b) { return a && b ? a + " " + b : (a || b) }
     function pct(v) { return Math.round(v) + "%" }
@@ -36,15 +36,15 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: mt.label
-            color: mt.inverted ? "#666666" : "#777777"
+            color: mt.inverted ? Theme.accentMuted : Theme.muted
             font.family: "monospace"
             font.pixelSize: 10
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: mt.value
-            color: mt.warn ? (mt.inverted ? "#c62828" : "#ff7a7a")
-                           : (mt.inverted ? "#111111" : "#ffffff")
+            color: mt.warn ? (mt.inverted ? Theme.accentError : Theme.error)
+                           : (mt.inverted ? Theme.accentText : Theme.text)
             font.family: "monospace"
             font.pixelSize: 11
         }

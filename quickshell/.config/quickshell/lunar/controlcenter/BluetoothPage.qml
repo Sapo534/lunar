@@ -29,7 +29,7 @@ Flickable {
 
             Text {
                 text: I18n.t("DEVICES")
-                color: "#777777"
+                color: Theme.muted
                 font.family: "monospace"
                 font.letterSpacing: 1.4
                 font.pixelSize: 9
@@ -52,7 +52,7 @@ Flickable {
         Text {
             visible: page.adapter === null
             text: I18n.t("No Bluetooth adapter")
-            color: "#666666"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 10
         }

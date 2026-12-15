@@ -1,4 +1,5 @@
 import QtQuick
+import "../services"
 
 // График по истории (0..maxValue). values — сплошная линия с заливкой,
 // values2 — пунктир (обычно температура, °C на той же шкале 0..100).
@@ -9,14 +10,18 @@ Canvas {
     property var values2: []
     property int points: 60
     property real maxValue: 100
-    property color lineColor: "#e8e8e8"
-    property color line2Color: "#7a7a7a"
+    property color lineColor: Theme.accent
+    property color line2Color: Theme.muted
+    readonly property color gridColor: Theme.track
     property bool live: true
 
     implicitHeight: 56
 
     onValuesChanged: if (live) requestPaint()
     onValues2Changed: if (live) requestPaint()
+    onLineColorChanged: if (live) requestPaint()
+    onLine2ColorChanged: if (live) requestPaint()
+    onGridColorChanged: if (live) requestPaint()
     onLiveChanged: if (live) requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
@@ -48,7 +53,7 @@ Canvas {
         ctx.clearRect(0, 0, width, height)
 
         ctx.lineWidth = 1
-        ctx.strokeStyle = "#252525"
+        ctx.strokeStyle = gridColor
         for (const f of [0.25, 0.5, 0.75]) {
             const gy = Math.round(height * f) + 0.5
             ctx.beginPath()

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import "../services"
 
 PopupWindow {
     id: popup
@@ -33,9 +34,9 @@ PopupWindow {
         anchors.fill: parent
         anchors.margins: 1
         radius: 11
-        color: "#101010"
+        color: Theme.background
         border.width: 1
-        border.color: "#383838"
+        border.color: Theme.border
         enabled: popup.open
         opacity: popup.open ? 1 : 0
         scale: popup.open ? 1 : 0.97

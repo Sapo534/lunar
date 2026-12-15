@@ -95,7 +95,7 @@ BarPopup {
             }
         }
 
-        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#292929" }
+        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: Theme.border }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -109,7 +109,7 @@ BarPopup {
                     spacing: 3
                     Text {
                         text: I18n.t("CONTROL CENTER")
-                        color: "#f2f2f2"
+                        color: Theme.text
                         font.family: "monospace"
                         font.bold: true
                         font.letterSpacing: 1.2
@@ -117,7 +117,7 @@ BarPopup {
                     }
                     Text {
                         text: "LUNAR STATION / " + I18n.t(cc.currentTab.title).toUpperCase()
-                        color: "#666666"
+                        color: Theme.muted
                         font.family: "monospace"
                         font.pixelSize: 9
                         font.letterSpacing: 0.8
@@ -128,7 +128,7 @@ BarPopup {
                 Btn { label: "×"; implicitWidth: 28; onClicked: cc.requestClose() }
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#292929" }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
             StackLayout {
                 Layout.fillWidth: true
@@ -143,7 +143,7 @@ BarPopup {
                 PowerPage { id: power; active: cc.open && StackLayout.isCurrentItem }
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#292929"; visible: cc.hasBacklight }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border; visible: cc.hasBacklight }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -154,14 +154,14 @@ BarPopup {
                     Layout.fillWidth: true
                     Text {
                         text: I18n.t("DISPLAY BRIGHTNESS")
-                        color: "#eeeeee"
+                        color: Theme.text
                         font.family: "monospace"
                         font.pixelSize: 11
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: Math.round(brightnessSlider.value) + "%"
-                        color: "#ffffff"
+                        color: Theme.text
                         font.family: "monospace"
                         font.pixelSize: 12
                     }

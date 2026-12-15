@@ -1,4 +1,5 @@
 import QtQuick
+import "../services"
 
 Rectangle {
     id: b
@@ -9,15 +10,15 @@ Rectangle {
     implicitHeight: 28
     implicitWidth: t.implicitWidth + 22
     radius: 5
-    color: active ? "#e8e8e8" : (m.containsMouse ? "#383838" : "#202020")
+    color: active ? Theme.accent : (m.containsMouse ? Theme.hover : Theme.control)
     border.width: 1
-    border.color: "#3a3a3a"
+    border.color: Theme.border
 
     Text {
         id: t
         anchors.centerIn: parent
         text: b.label
-        color: b.active ? "#111111" : "#dddddd"
+        color: b.active ? Theme.accentText : Theme.text
         font.family: "monospace"
         font.pixelSize: 10
     }

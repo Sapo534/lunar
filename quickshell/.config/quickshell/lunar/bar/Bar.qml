@@ -29,7 +29,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: popup !== Bar.Closed
         ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     implicitHeight: 44
-    color: "#101010"
+    color: Theme.background
 
     readonly property var tl: Hyprland.activeToplevel
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
@@ -116,9 +116,9 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#101010"
+        color: Theme.background
         border.width: 1
-        border.color: "#303030"
+        border.color: Theme.border
 
         RowLayout {
             id: barRow
@@ -132,14 +132,14 @@ PanelWindow {
                 implicitWidth: userText.implicitWidth + 18
                 implicitHeight: 26
                 radius: 4
-                color: cc.open ? "#eeeeee" : (userMouse.containsMouse ? "#2a2a2a" : "#202020")
+                color: cc.open ? Theme.accent : (userMouse.containsMouse ? Theme.hover : Theme.control)
 
                 Text {
                     id: userText
                     anchors.centerIn: parent
                     readonly property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "Lunar"
                     text: Array.from(username.toUpperCase()).join(" ")
-                    color: cc.open ? "#111111" : "#ffffff"
+                    color: cc.open ? Theme.accentText : Theme.text
                     font.family: "monospace"
                     font.bold: true
                     font.pixelSize: 14
@@ -175,12 +175,12 @@ PanelWindow {
                         width: 28
                         height: 26
                         radius: 4
-                        color: isActive ? "#eeeeee" : "#202020"
+                        color: isActive ? Theme.accent : Theme.control
 
                         Text {
                             anchors.centerIn: parent
                             text: modelData.id > 0 ? modelData.id : "S"
-                            color: parent.isActive ? "#111111" : "#999999"
+                            color: parent.isActive ? Theme.accentText : Theme.muted
                             font.family: "monospace"
                             font.pixelSize: 12
                         }
@@ -198,7 +198,7 @@ PanelWindow {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 20
                 Layout.alignment: Qt.AlignVCenter
-                color: "#303030"
+                color: Theme.border
             }
 
             // Keep the tray in place while the centered player limits the title.
@@ -217,7 +217,7 @@ PanelWindow {
 
                     Text {
                         text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || I18n.t("DESKTOP")
-                        color: "#eeeeee"
+                        color: Theme.text
                         font.family: "monospace"
                         font.pixelSize: 11
                         elide: Text.ElideRight
@@ -229,7 +229,7 @@ PanelWindow {
                         text: bar.tl?.title || I18n.t("No active window")
                         textFormat: Text.PlainText
                         maximumLineCount: 1
-                        color: "#888888"
+                        color: Theme.muted
                         font.family: "monospace"
                         font.pixelSize: 11
                         elide: Text.ElideRight
@@ -308,7 +308,7 @@ PanelWindow {
                 implicitWidth: volText.implicitWidth + 18
                 implicitHeight: 26
                 radius: 4
-                color: volume.open ? "#eeeeee" : (volMouse.containsMouse ? "#2a2a2a" : "#202020")
+                color: volume.open ? Theme.accent : (volMouse.containsMouse ? Theme.hover : Theme.control)
 
                 Text {
                     id: volText
@@ -316,7 +316,7 @@ PanelWindow {
                     text: !bar.sinkAudio ? I18n.t("VOL") + " —"
                         : bar.sinkAudio.muted ? I18n.t("VOL MUTE")
                         : I18n.t("VOL") + " " + Math.round(bar.sinkAudio.volume * 100) + "%"
-                    color: volume.open ? "#111111" : "#cccccc"
+                    color: volume.open ? Theme.accentText : Theme.secondary
                     font.family: "monospace"
                     font.pixelSize: 11
                 }

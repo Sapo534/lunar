@@ -1,4 +1,5 @@
 import QtQuick
+import "../services"
 
 // Кольцевая диаграмма. segments: [{ value: 0..1, color: "#hex" }, ...] — идут по кругу подряд.
 Canvas {
@@ -10,11 +11,13 @@ Canvas {
     property string subText: ""
     property int centerSize: 13
     property bool live: true
+    readonly property color trackColor: Theme.track
 
     implicitWidth: 92
     implicitHeight: 92
 
     onSegmentsChanged: if (live) requestPaint()
+    onTrackColorChanged: if (live) requestPaint()
     onLiveChanged: if (live) requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
@@ -31,7 +34,7 @@ Canvas {
 
         ctx.lineWidth = thickness
         ctx.lineCap = "butt"
-        ctx.strokeStyle = "#292929"
+        ctx.strokeStyle = trackColor
         ctx.beginPath()
         ctx.arc(cx, cy, r, 0, full)
         ctx.stroke()
@@ -55,7 +58,7 @@ Canvas {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: d.centerText
-            color: "#ffffff"
+            color: Theme.text
             font.family: "monospace"
             font.bold: true
             font.pixelSize: d.centerSize
@@ -64,7 +67,7 @@ Canvas {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: d.subText !== ""
             text: d.subText
-            color: "#777777"
+            color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 8
             font.letterSpacing: 1
