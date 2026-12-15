@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import ipaddress
+import json
 import os
 import pwd
 import re
@@ -8,21 +9,35 @@ import subprocess
 import sys
 import time
 
-USER = os.environ.get("BYPASS_USER", "sapo")
-IFACE = "enp3s0"
 TABLE = "100"
 PRIORITY = "10000"
 MARK = "0x10000000"
-CGROUP = "user.slice/user-1000.slice/user@1000.service/vpnbypass.slice"
 CGROUP_ROOT = "/sys/fs/cgroup"
 DYNSET = "bypass4_dyn"
 DYNAMIC_TTL = "6h"
 
-pw = pwd.getpwnam(USER)
-CFG = os.path.join(pw.pw_dir, ".config", "vpn-bypass")
 DOMAIN_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
 )
+
+
+def default_route() -> tuple[str, str]:
+    """Choose the lowest-metric usable IPv4 gateway and its interface together."""
+    override = os.environ.get("BYPASS_IFACE")
+    routes = json.loads(subprocess.check_output(
+        ["ip", "-j", "-4", "route", "show", "default"], text=True
+    ))
+    for route in sorted(routes, key=lambda item: item.get("metric", 0)):
+        dev = route.get("dev")
+        gateway = route.get("gateway")
+        if not dev or not gateway or (override and dev != override):
+            continue
+        if {"linkdown", "dead"}.intersection(route.get("flags", [])):
+            continue
+        return dev, gateway
+    where = f" on {override}" if override else ""
+    sys.exit(f"vpn-bypass: no usable IPv4 default gateway{where}")
+
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
@@ -133,20 +148,14 @@ if "--stop" in sys.argv:
     stop()
     sys.exit(0)
 
-# Discover the current physical gateway from DHCP.
-routes = subprocess.check_output(
-    ["ip", "-4", "route", "show", "default", "dev", IFACE], text=True
-).splitlines()
-
-gateway = None
-for route in routes:
-    match = re.search(r"\bvia\s+(\d+\.\d+\.\d+\.\d+)", route)
-    if match:
-        gateway = match.group(1)
-        break
-
-if not gateway:
-    sys.exit(f"vpn-bypass: no IPv4 gateway found on {IFACE}")
+USER = os.environ.get("BYPASS_USER") or os.environ.get("SUDO_USER")
+if not USER:
+    sys.exit("vpn-bypass: set BYPASS_USER or run with sudo")
+pw = pwd.getpwnam(USER)
+UID = pw.pw_uid
+CGROUP = f"user.slice/user-{UID}.slice/user@{UID}.service/vpnbypass.slice"
+CFG = os.path.join(pw.pw_dir, ".config", "vpn-bypass")
+IFACE, gateway = default_route()
 
 # Dedicated policy-routing table.
 run(["ip", "-4", "route", "replace", "default",

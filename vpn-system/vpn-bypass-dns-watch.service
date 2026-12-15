@@ -5,6 +5,7 @@ Wants=vpn-bypass.service
 
 [Service]
 Type=simple
+EnvironmentFile=/etc/lunar-vpn/bypass.env
 ExecStart=/usr/local/bin/vpn-bypass-dns-watch
 Restart=always
 RestartSec=5

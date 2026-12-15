@@ -15,7 +15,11 @@ import sys
 import time
 from pathlib import Path
 
-USER = os.environ.get("BYPASS_USER", "sapo")
+USER = os.environ.get("BYPASS_USER") or os.environ.get("SUDO_USER")
+if not USER:
+    if os.getuid() == 0:
+        sys.exit("vpn-bypass-dns-watch: set BYPASS_USER or run with sudo")
+    USER = pwd.getpwuid(os.getuid()).pw_name
 HOME = Path(pwd.getpwnam(USER).pw_dir)
 DOMAINS = HOME / ".config" / "vpn-bypass" / "domains.txt"
 

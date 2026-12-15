@@ -6,6 +6,7 @@ PartOf=xray.service
 
 [Service]
 Type=oneshot
+EnvironmentFile=/etc/lunar-vpn/bypass.env
 RemainAfterExit=yes
 # The slice may be created by the user manager a few seconds after boot;
 # the apply script waits for it, then this retries if the session is late.
