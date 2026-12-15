@@ -971,6 +971,8 @@ def _systemctl(verb: str, unit: str) -> None:
 def service_action(action: str) -> dict:
     if action not in ("start", "stop", "restart"):
         raise ValueError(f"Unsupported service action: {action}")
+    if action != "stop" and not CONFIG.is_file():
+        raise RuntimeError("Apply a server before starting Xray")
     _systemctl(action, "xray.service")
     status = subprocess.run(
         ["/usr/bin/systemctl", "is-active", "xray.service"],
@@ -1309,7 +1311,7 @@ def public_state() -> dict:
 
     # Config nodes get DNS plumbing added on apply, which changes their
     # runtime hash; trust the recorded selection when it still exists.
-    if known is None:
+    if known is None and runtime_id:
         stored = state.get("active")
         if stored:
             for profile in state["profiles"]:

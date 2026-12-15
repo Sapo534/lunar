@@ -46,20 +46,24 @@ def main() -> int:
             )
         outbound, name = core.make_outbound(nodes[args.index])
 
-        config = json.loads(args.config.read_text(encoding="utf-8"))
+        source = args.config
+        if source == DEFAULT_CONFIG and not source.exists():
+            source = core.TEMPLATE
+        config = json.loads(source.read_text(encoding="utf-8"))
         core.replace_proxy(config, outbound)
         core.validate_config(config, args.xray)
 
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup = args.config.with_name(args.config.name + ".backup-" + stamp)
-        shutil.copy2(args.config, backup)
-        backup.chmod(0o600)
+        if args.config.exists():
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            backup = args.config.with_name(args.config.name + ".backup-" + stamp)
+            shutil.copy2(args.config, backup)
+            backup.chmod(0o600)
+            print(f"Previous config backed up to: {backup}")
 
         core.write_config(config, args.config)
 
         print(f"Selected [{args.index}]: {name}")
         print(f"Validated config written to: {args.config}")
-        print(f"Previous config backed up to: {backup}")
         print("Existing TUN, DNS and routing settings were preserved.")
 
         if args.restart:
