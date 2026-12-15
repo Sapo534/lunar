@@ -103,6 +103,7 @@ PanelWindow {
         border.color: "#303030"
 
         RowLayout {
+            id: barRow
             anchors.fill: parent
             anchors.leftMargin: 18
             anchors.rightMargin: 18
@@ -166,30 +167,41 @@ PanelWindow {
                 color: "#303030"
             }
 
-            // Active window
-            RowLayout {
+            // Keep the tray in place while the centered player limits the title.
+            Item {
+                id: windowSlot
                 Layout.fillWidth: true
-                Layout.minimumWidth: 50
-                spacing: 8
+                Layout.fillHeight: true
 
-                Text {
-                    text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || "DESKTOP"
-                    color: "#eeeeee"
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.maximumWidth: 130
-                    Layout.alignment: Qt.AlignVCenter
-                }
+                RowLayout {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: playerButton.visible
+                        ? Math.max(0, Math.min(windowSlot.width, playerButton.x - barRow.x - windowSlot.x - barRow.spacing))
+                        : windowSlot.width
+                    spacing: 8
+                    clip: true
 
-                Text {
-                    text: bar.tl?.title || "No active window"
-                    color: "#888888"
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
+                    Text {
+                        text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || "DESKTOP"
+                        color: "#eeeeee"
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: 130
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
+                    Text {
+                        text: bar.tl?.title || "No active window"
+                        textFormat: Text.PlainText
+                        maximumLineCount: 1
+                        color: "#888888"
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                    }
                 }
             }
 
@@ -318,8 +330,9 @@ PanelWindow {
                     bar.clockOpen = !bar.clockOpen
                 }
             }
-          }
-          PlayerButton {
+        }
+        PlayerButton {
+            id: playerButton
             iconName: bar.source.icon
             iconUrl: bar.source.url
             anchors.centerIn: parent
