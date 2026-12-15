@@ -1,22 +1,30 @@
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import QtQuick
 import "bar"
 import "services"
 
 ShellRoot {
     id: shell
-    property bool ccVisible: false
+    property int popup: Bar.Closed
     property bool hold: false   // true = меню не закрываются при потере фокуса (скриншот)
 
     // Таймер/будильники/планировщик: один на все мониторы
     ClockService { id: clockSvc }
 
-    // qs ipc call lunar toggleControlCenter
-    // qs ipc call lunar hold / release  — обернуть скриншот, см. ниже
+    // One active popup and one GPU sampling decision across all screens.
+    Binding { target: SysStats; property: "pageActive"; value: shell.popup === Bar.Monitor }
+
+    function togglePopup(which) {
+        popup = popup === which ? Bar.Closed : which
+    }
+
+    // qs -c lunar ipc call lunar toggleControlCenter
     IpcHandler {
         target: "lunar"
-        function toggleControlCenter(): void { shell.ccVisible = !shell.ccVisible }
+        function toggleControlCenter(): void { shell.togglePopup(Bar.Center) }
+        function toggleMonitor(): void { shell.togglePopup(Bar.Monitor) }
         function hold(): void { shell.hold = true }
         function release(): void { shell.hold = false }
     }
@@ -32,9 +40,12 @@ ShellRoot {
             screen: modelData
             svc: clockSvc
             hold: shell.hold
-            ccOpen: shell.ccVisible
-            onToggleControlCenter: shell.ccVisible = !shell.ccVisible
-            onRequestClose: shell.ccVisible = false
+            popup: (Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name) === modelData.name
+                ? shell.popup : Bar.Closed
+            onToggleRequested: which => shell.togglePopup(which)
+            onCloseRequested: which => {
+                if (shell.popup === which) shell.popup = Bar.Closed
+            }
         }
     }
 }

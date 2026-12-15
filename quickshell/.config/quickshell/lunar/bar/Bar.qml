@@ -8,38 +8,40 @@ import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import "../clock"
 import "../controlcenter"
+import "../monitor"
 import "../player"
 
 PanelWindow {
     id: bar
 
-    property bool ccOpen: false
+    enum Popup { Closed, Center, Volume, Monitor, Player, Clock }
+
+    property int popup: Bar.Closed
     property bool hold: false
-    property bool clockOpen: false
     required property var svc
-    signal toggleControlCenter()
-    signal requestClose()
+    signal toggleRequested(int which)
+    signal closeRequested(int which)
 
     anchors { top: true; left: true; right: true }
 
     // Без этого попапы бара не получают клавиатурный фокус и поля ввода молчат
-    WlrLayershell.keyboardFocus: (ccOpen || playerOpen || clockOpen)
+    WlrLayershell.keyboardFocus: popup !== Bar.Closed
         ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     implicitHeight: 44
     color: "#101010"
 
     readonly property var tl: Hyprland.activeToplevel
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
-    property bool playerOpen: false
 
     readonly property var players: Mpris.players.values
     readonly property var player: players.find(p => p.isPlaying) ?? players[0] ?? null
 
-    onPlayerChanged: if (!player) playerOpen = false
-    onCcOpenChanged: if (ccOpen) { playerOpen = false; clockOpen = false }
+    onPlayerChanged: if (!player && popup === Bar.Player) closeRequested(Bar.Player)
 
     SystemClock { id: clock; precision: SystemClock.Seconds }
-    PwObjectTracker { objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : [] }
+    PwObjectTracker {
+        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].filter(node => !!node)
+    }
 
     readonly property var sites: [
         { re: /youtube|youtu\.be|ytimg/, domain: "youtube.com" },
@@ -72,28 +74,43 @@ PanelWindow {
     ControlCenter {
         id: cc
         barWindow: bar
-        open: bar.ccOpen && (!Hyprland.focusedMonitor || Hyprland.focusedMonitor.name === bar.screen?.name)
-        onRequestClose: bar.requestClose()
-        hold: bar.hold
+        open: bar.popup === Bar.Center
+        onRequestClose: bar.closeRequested(Bar.Center)
+    }
+
+    VolumePopup {
+        id: volume
+        barWindow: bar
+        centerX: barRow.x + volButton.x + volButton.width / 2
+        open: bar.popup === Bar.Volume
+        onRequestClose: bar.closeRequested(Bar.Volume)
+    }
+
+    MonitorPopup {
+        id: monitor
+        barWindow: bar
+        centerX: barRow.x + stats.x + stats.width / 2
+        open: bar.popup === Bar.Monitor
+        onRequestClose: bar.closeRequested(Bar.Monitor)
     }
 
     PlayerPopup {
-      barWindow: bar
-      player: bar.player
-      open: bar.playerOpen && bar.player !== null
-      onRequestClose: bar.playerOpen = false
-      iconName: bar.source.icon
-      iconUrl: bar.source.url
-      sourceName: bar.source.name
-      hold: bar.hold
+        barWindow: bar
+        player: bar.player
+        open: bar.popup === Bar.Player && bar.player !== null
+        onRequestClose: bar.closeRequested(Bar.Player)
+        iconName: bar.source.icon
+        iconUrl: bar.source.url
+        sourceName: bar.source.name
+        hold: bar.hold
     }
 
     ClockPopup {
         barWindow: bar
         svc: bar.svc
         hold: bar.hold
-        open: bar.clockOpen
-        onRequestClose: bar.clockOpen = false
+        open: bar.popup === Bar.Clock
+        onRequestClose: bar.closeRequested(Bar.Clock)
     }
 
     Rectangle {
@@ -109,15 +126,31 @@ PanelWindow {
             anchors.rightMargin: 18
             spacing: 16
 
-            Text {
-                readonly property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
-                visible: username !== ""
-                text: Array.from(username.toUpperCase()).join(" ")
-                color: "#ffffff"
-                font.family: "monospace"
-                font.bold: true
-                font.pixelSize: 14
+            Rectangle {
                 Layout.alignment: Qt.AlignVCenter
+                implicitWidth: userText.implicitWidth + 18
+                implicitHeight: 26
+                radius: 4
+                color: cc.open ? "#eeeeee" : (userMouse.containsMouse ? "#2a2a2a" : "#202020")
+
+                Text {
+                    id: userText
+                    anchors.centerIn: parent
+                    readonly property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "Lunar"
+                    text: Array.from(username.toUpperCase()).join(" ")
+                    color: cc.open ? "#111111" : "#ffffff"
+                    font.family: "monospace"
+                    font.bold: true
+                    font.pixelSize: 14
+                }
+
+                MouseArea {
+                    id: userMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bar.toggleRequested(Bar.Center)
+                }
             }
 
             // Workspaces: Hyprland keeps this model live, no manual refresh needed
@@ -262,24 +295,19 @@ PanelWindow {
                 }
             }
             BarStats {
+                id: stats
                 Layout.alignment: Qt.AlignVCenter
-                open: cc.open && cc.tab === 5
-                onClicked: {
-                    if (bar.ccOpen && cc.tab === 5) {
-                        bar.toggleControlCenter()
-                    } else {
-                        cc.tab = 5
-                        if (!bar.ccOpen) bar.toggleControlCenter()
-                    }
-                }
+                open: monitor.open
+                onClicked: bar.toggleRequested(Bar.Monitor)
             }
-            // Control center button: click = open, wheel = volume, middle = mute
+            // Click = mixer, wheel = output volume, middle = mute output.
             Rectangle {
+                id: volButton
                 Layout.alignment: Qt.AlignVCenter
                 implicitWidth: volText.implicitWidth + 18
                 implicitHeight: 26
                 radius: 4
-                color: bar.ccOpen ? "#eeeeee" : (volMouse.containsMouse ? "#2a2a2a" : "#202020")
+                color: volume.open ? "#eeeeee" : (volMouse.containsMouse ? "#2a2a2a" : "#202020")
 
                 Text {
                     id: volText
@@ -287,7 +315,7 @@ PanelWindow {
                     text: !bar.sinkAudio ? "VOL —"
                         : bar.sinkAudio.muted ? "VOL MUTE"
                         : "VOL " + Math.round(bar.sinkAudio.volume * 100) + "%"
-                    color: bar.ccOpen ? "#111111" : "#cccccc"
+                    color: volume.open ? "#111111" : "#cccccc"
                     font.family: "monospace"
                     font.pixelSize: 11
                 }
@@ -303,7 +331,7 @@ PanelWindow {
                         if (mouse.button === Qt.MiddleButton) {
                             if (bar.sinkAudio) bar.sinkAudio.muted = !bar.sinkAudio.muted
                         } else {
-                            bar.toggleControlCenter()
+                            bar.toggleRequested(Bar.Volume)
                         }
                     }
 
@@ -320,14 +348,10 @@ PanelWindow {
                 Layout.alignment: Qt.AlignVCenter
                 svc: bar.svc
                 now: clock.date
-                open: bar.clockOpen
+                open: bar.popup === Bar.Clock
                 onClicked: {
                     if (bar.svc.ringing) { bar.svc.dismiss(); return }
-                    if (!bar.clockOpen) {
-                        if (bar.ccOpen) bar.requestClose()
-                        bar.playerOpen = false
-                    }
-                    bar.clockOpen = !bar.clockOpen
+                    bar.toggleRequested(Bar.Clock)
                 }
             }
         }
@@ -337,12 +361,8 @@ PanelWindow {
             iconUrl: bar.source.url
             anchors.centerIn: parent
             player: bar.player
-            open: bar.playerOpen
-            onClicked: {
-                if (!bar.playerOpen && bar.ccOpen) bar.requestClose()
-                bar.clockOpen = false
-                bar.playerOpen = !bar.playerOpen
-            }
+            open: bar.popup === Bar.Player
+            onClicked: bar.toggleRequested(Bar.Player)
         }
     }
 }

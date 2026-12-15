@@ -1,71 +1,41 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import "../components"
 
-PopupWindow {
+BarPopup {
     id: cc
+    preferredWidth: 620
 
-    required property var barWindow
-    property bool open: false
-    property bool hold: false   // true на время скриншота
-    property int tab: 0
     property bool hasBacklight: false
     property int brightness: 50
     readonly property bool hasBt: !!Bluetooth.defaultAdapter
     readonly property var netDevices: Array.from(Networking.devices.values)
-    readonly property bool hasWifi: netDevices.some(d => d.type === DeviceType.Wifi)
     readonly property bool hasNet: netDevices.some(d => d.type === DeviceType.Wifi
                                                     || d.type === DeviceType.Wired)
     readonly property bool hasAudio: Pipewire.defaultAudioSink !== null
                                      || Pipewire.defaultAudioSource !== null
     property bool hasVpn: false
-    signal requestClose()
-
-    anchor.window: barWindow
-    anchor.rect.x: barWindow.width - width - 12
-    anchor.rect.y: barWindow.height + 8
-
-    readonly property int availWidth: barWindow && barWindow.screen
-        ? barWindow.screen.width - 24 : 560
-    readonly property int availHeight: barWindow && barWindow.screen
-        ? barWindow.screen.height - barWindow.height - 24 : 760
-    implicitWidth: Math.min(560, Math.max(320, availWidth))
-    implicitHeight: Math.min(760, Math.max(400, availHeight))
-    visible: open || card.opacity > 0.01   // keep alive for the fade-out
-    color: "transparent"
+    property Item selectedPage: null
+    readonly property var tabs: [
+        { page: audio, title: "Audio", glyph: "speaker", available: hasAudio },
+        { page: network, title: "Network", glyph: "network", available: hasNet },
+        { page: bluetooth, title: "Bluetooth", glyph: "bluetooth", available: hasBt },
+        { page: vpn, title: "VPN", glyph: "vpn", available: hasVpn },
+        { page: settings, title: "Settings", glyph: "settings", available: true },
+        { page: power, title: "Power", glyph: "power", available: true }
+    ].filter(tab => tab.available)
+    readonly property var currentTab: tabs.find(tab => tab.page === selectedPage) ?? tabs[0]
 
     onOpenChanged: if (open) {
         brightnessProc.running = true
         vpnCheck.running = true
-    }
-
-    // Never leave the UI on a tab the machine cannot provide.
-    function ensureTab() {
-        const available = [hasAudio, hasNet, hasBt, hasVpn, true, true]
-        if (available[tab]) return
-        for (let i = 0; i < available.length; ++i)
-            if (available[i]) { tab = i; return }
-        tab = 0
-    }
-
-    onHasAudioChanged: ensureTab()
-    onHasNetChanged: ensureTab()
-    onHasBtChanged: ensureTab()
-    onHasVpnChanged: ensureTab()
-    Component.onCompleted: ensureTab()
-
-    // Click outside closes it. If the popup closes instantly on open,
-    // delete this block and set grabFocus: true instead.
-    HyprlandFocusGrab {
-        windows: [cc, cc.barWindow]
-        active: cc.open && !cc.hold
-        onCleared: cc.requestClose()
     }
 
     // brightnessctl only exists for backlights (laptops). Hidden when absent.
@@ -103,23 +73,32 @@ PopupWindow {
         onTriggered: Quickshell.execDetached(["brightnessctl", "set", Math.round(brightnessSlider.value) + "%"])
     }
 
-    Rectangle {
-        id: card
+    RowLayout {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: 11
-        color: "#101010"
-        border.width: 1
-        border.color: "#383838"
-
-        opacity: cc.open ? 1 : 0
-        scale: cc.open ? 1 : 0.97
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        anchors.margins: 16
+        spacing: 14
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 17
+            Layout.alignment: Qt.AlignTop
+            spacing: 8
+
+            Repeater {
+                model: cc.tabs
+                delegate: IconButton {
+                    required property var modelData
+                    text: modelData.title
+                    glyph: modelData.glyph
+                    active: cc.currentTab.page === modelData.page
+                    onClicked: cc.selectedPage = modelData.page
+                }
+            }
+        }
+
+        Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#292929" }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             spacing: 10
 
             RowLayout {
@@ -136,7 +115,7 @@ PopupWindow {
                         font.pixelSize: 13
                     }
                     Text {
-                        text: "LUNAR STATION / SYSTEM"
+                        text: "LUNAR STATION / " + cc.currentTab.title.toUpperCase()
                         color: "#666666"
                         font.family: "monospace"
                         font.pixelSize: 9
@@ -148,33 +127,22 @@ PopupWindow {
                 Btn { label: "×"; implicitWidth: 28; onClicked: cc.requestClose() }
             }
 
-            Flow {
-                Layout.fillWidth: true
-                spacing: 6
-                Btn { label: "AUDIO"; visible: cc.hasAudio; active: cc.tab === 0; onClicked: cc.tab = 0 }
-                Btn { label: "NETWORK"; visible: cc.hasNet; active: cc.tab === 1; onClicked: cc.tab = 1 }
-                Btn { label: "BLUETOOTH"; visible: cc.hasBt; active: cc.tab === 2; onClicked: cc.tab = 2 }
-                Btn { label: "VPN"; visible: cc.hasVpn; active: cc.tab === 3; onClicked: cc.tab = 3 }
-                Btn { label: "MONITOR"; active: cc.tab === 5; onClicked: cc.tab = 5 }
-                Btn { label: "POWER"; active: cc.tab === 4; onClicked: cc.tab = 4 }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#292929" }
 
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: cc.tab
+                currentIndex: cc.currentTab.page.StackLayout.index
 
-                AudioPage {}
-                NetworkPage { active: cc.open && cc.tab === 1 }
-                BluetoothPage { }
-                VpnPage { active: cc.open && cc.tab === 3 }
-                PowerPage { active: cc.open && cc.tab === 4 }
-                MonitorPage { active: cc.open && cc.tab === 5 }
+                AudioPage { id: audio }
+                NetworkPage { id: network; active: cc.open && StackLayout.isCurrentItem }
+                BluetoothPage { id: bluetooth }
+                VpnPage { id: vpn; active: cc.open && StackLayout.isCurrentItem }
+                SettingsPage { id: settings }
+                PowerPage { id: power; active: cc.open && StackLayout.isCurrentItem }
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#292929"; visible: cc.hasBacklight }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#292929"; visible: cc.hasBacklight }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -207,13 +175,6 @@ PopupWindow {
                     onPressedChanged: if (!pressed)
                         Quickshell.execDetached(["brightnessctl", "set", Math.round(value) + "%"])
                 }
-            }
-
-            Text {
-                text: "LUNAR STATION     •     ARCH / HYPRLAND"
-                color: "#555555"
-                font.family: "monospace"
-                font.pixelSize: 10
             }
         }
     }

@@ -14,9 +14,6 @@ Flickable {
 
     property bool active: false
 
-    // Пока вкладка открыта — SysStats опрашивает и GPU
-    Binding { target: SysStats; property: "pageActive"; value: page.active }
-
     component Cap: Text {
         color: "#777777"
         font.family: "monospace"

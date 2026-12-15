@@ -5,12 +5,12 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 
-// Общий сборщик метрик для бара и вкладки MONITOR (один на все мониторы).
+// Общий сборщик метрик для бара и окна мониторинга (один на все мониторы).
 Singleton {
     id: root
 
     readonly property int points: 60        // длина истории, 1 точка = 1 сек
-    property bool pageActive: false         // выставляет MonitorPage, пока вкладка открыта
+    property bool pageActive: false
 
     // ── CPU ──
     property real cpu: 0                    // 0..100
