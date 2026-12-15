@@ -27,6 +27,7 @@ Flickable {
     property string speedState: ""
     property bool busy: false
     property string message: ""
+    property string listError: ""
     property string serviceState: "unknown"
     property string configNode: ""
     property bool startupRefreshed: false
@@ -243,18 +244,22 @@ Flickable {
         id: listProc
         command: [page.bin + "xray-servers", "list", "--json"]
         stderr: StdioCollector { id: listErr }
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const data = JSON.parse(text)
-                    page.profiles = data.profiles || []
-                    page.activeSel = data.active || null
-                    page.activeKnown = data.activeKnown !== false
-                    page.configNode = data.configNode || ""
-                    page.rebuildRows()
-                } catch (error) {
-                    page.message = "LIST ERROR · " + text.trim()
-                }
+        stdout: StdioCollector { id: listOut }
+        onExited: function(code) {
+            if (code !== 0) {
+                page.listError = "LIST ERROR · " + (listErr.text.trim() || listOut.text.trim() || ("exit " + code))
+                return
+            }
+            try {
+                const data = JSON.parse(listOut.text)
+                page.profiles = data.profiles || []
+                page.activeSel = data.active || null
+                page.activeKnown = data.activeKnown !== false
+                page.configNode = data.configNode || ""
+                page.rebuildRows()
+                page.listError = ""
+            } catch (error) {
+                page.listError = "LIST ERROR · " + (listErr.text.trim() || error.message)
             }
         }
     }
@@ -323,7 +328,7 @@ Flickable {
         onExited: function(code) {
             if (code === 0) {
                 page.reloadServers()
-            } else if (page.active) {
+            } else if (page.active && page.message === "") {
                 page.message = "SUBSCRIPTIONS · using cached list"
             }
         }
@@ -429,7 +434,8 @@ Flickable {
             wrapMode: Text.Wrap
             visible: page.message !== ""
             text: page.message
-            color: page.message.startsWith("ERROR") || page.message.endsWith("FAILED") ? "#e08a8a" : "#8fbf8f"
+            textFormat: Text.PlainText
+            color: page.message.includes("ERROR ·") || page.message.endsWith("FAILED") ? "#e08a8a" : "#8fbf8f"
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -490,6 +496,17 @@ Flickable {
                     onClicked: page.serversOpen = !page.serversOpen
                 }
             }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: page.listError !== ""
+            text: page.listError
+            textFormat: Text.PlainText
+            color: "#e08a8a"
+            font.family: "monospace"
+            font.pixelSize: 9
         }
 
         Flickable {
@@ -597,7 +614,7 @@ Flickable {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.profiles.length === 0
+            visible: page.profiles.length === 0 && page.listError === ""
             text: "Серверов нет. Добавь vless:// ссылку или подписку ниже."
             color: "#555555"
             font.family: "monospace"
