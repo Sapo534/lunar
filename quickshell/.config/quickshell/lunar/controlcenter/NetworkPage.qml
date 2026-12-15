@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Networking
 import "../components"
+import "../services"
 
 Flickable {
     id: page
@@ -39,7 +40,7 @@ Flickable {
             Layout.fillWidth: true
 
             Text {
-                text: page.wifi !== null ? "WI-FI" : "NETWORK"
+                text: page.wifi !== null ? "WI-FI" : I18n.t("NETWORK")
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -50,10 +51,10 @@ Flickable {
 
             Btn {
                 visible: page.wifi !== null
-                label: Networking.wifiEnabled ? "TURN OFF" : "TURN ON"
+                label: I18n.t(Networking.wifiEnabled ? "TURN OFF" : "TURN ON")
                 onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
             }
-            Btn { label: "ADVANCED"; onClicked: Quickshell.execDetached(["nm-connection-editor"]) }
+            Btn { label: I18n.t("ADVANCED"); onClicked: Quickshell.execDetached(["nm-connection-editor"]) }
         }
 
         Repeater {
@@ -63,7 +64,7 @@ Flickable {
                 required property var modelData
                 Layout.fillWidth: true
                 title: modelData.name
-                subtitle: modelData.connected ? "Connected" : "Disconnected"
+                subtitle: I18n.t(modelData.connected ? "Connected" : "Disconnected")
                 highlighted: modelData.connected
             }
         }
@@ -75,9 +76,9 @@ Flickable {
                 required property var modelData
                 Layout.fillWidth: true
                 title: modelData.name
-                subtitle: modelData.connected ? "Connected"
+                subtitle: I18n.t(modelData.connected ? "Connected"
                         : modelData.stateChanging ? "Working…"
-                        : modelData.known ? "Saved" : "New"
+                        : modelData.known ? "Saved" : "New")
                 trailing: Math.round(modelData.signalStrength * 100) + "%"
                 highlighted: modelData.connected
 

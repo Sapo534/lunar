@@ -8,6 +8,7 @@ import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
 import "../components"
+import "../services"
 
 BarPopup {
     id: cc
@@ -86,7 +87,7 @@ BarPopup {
                 model: cc.tabs
                 delegate: IconButton {
                     required property var modelData
-                    text: modelData.title
+                    text: I18n.t(modelData.title)
                     glyph: modelData.glyph
                     active: cc.currentTab.page === modelData.page
                     onClicked: cc.selectedPage = modelData.page
@@ -107,7 +108,7 @@ BarPopup {
                 ColumnLayout {
                     spacing: 3
                     Text {
-                        text: "CONTROL CENTER"
+                        text: I18n.t("CONTROL CENTER")
                         color: "#f2f2f2"
                         font.family: "monospace"
                         font.bold: true
@@ -115,7 +116,7 @@ BarPopup {
                         font.pixelSize: 13
                     }
                     Text {
-                        text: "LUNAR STATION / " + cc.currentTab.title.toUpperCase()
+                        text: "LUNAR STATION / " + I18n.t(cc.currentTab.title).toUpperCase()
                         color: "#666666"
                         font.family: "monospace"
                         font.pixelSize: 9
@@ -152,7 +153,7 @@ BarPopup {
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
-                        text: "DISPLAY BRIGHTNESS"
+                        text: I18n.t("DISPLAY BRIGHTNESS")
                         color: "#eeeeee"
                         font.family: "monospace"
                         font.pixelSize: 11

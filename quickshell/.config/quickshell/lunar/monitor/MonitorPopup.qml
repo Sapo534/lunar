@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../components"
+import "../services"
 
 BarPopup {
     id: monitor
@@ -14,7 +15,7 @@ BarPopup {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: "SYSTEM MONITOR"
+                text: I18n.t("SYSTEM MONITOR")
                 color: "#f2f2f2"
                 font.family: "monospace"
                 font.bold: true

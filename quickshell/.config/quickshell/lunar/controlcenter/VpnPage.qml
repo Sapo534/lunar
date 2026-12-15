@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../components"
+import "../services"
 
 Flickable {
     id: page
@@ -23,12 +24,11 @@ Flickable {
     property var latency: ({})          // node id -> { state, ms }
     property bool checking: false
     property bool speedTesting: false
-    property string speedText: ""
+    property var speedResult: null
     property string speedFor: ""
-    property string speedState: ""
     property bool busy: false
-    property string message: ""
-    property string listError: ""
+    property var message: null
+    property var listError: null
     property string serviceState: "unknown"
     property string configNode: ""
     property bool startupRefreshed: false
@@ -52,6 +52,26 @@ Flickable {
     function reloadStatus() { if (!statusProc.running) statusProc.running = true }
     function reloadBypass() { if (!bypassProc.running) bypassProc.running = true }
 
+    // Keep source keys separate from server names and raw CLI diagnostics.
+    function messageText(notice) {
+        if (!notice) return ""
+        let text = I18n.t(notice.key)
+        if (notice.detail) text += " · " + notice.detail
+        else if (notice.code !== undefined) text += " · " + I18n.t("exit code") + " " + notice.code
+        if (notice.auth) text += " · " + I18n.t("run vpn-system/install-system.sh")
+        return text
+    }
+
+    function speedText(result) {
+        if (!result) return ""
+        if (result.state !== "OK")
+            return I18n.t(result.state) + (result.stage ? " · " + I18n.t(result.stage) : "")
+        const unit = " " + I18n.t("Mbps")
+        const sample = result.down_partial || result.up_partial ? " · " + I18n.t("8s sample") : ""
+        return "↓ " + I18n.decimal(result.down_mbps ?? 0) + unit
+             + "   ↑ " + I18n.decimal(result.up_mbps ?? 0) + unit + sample
+    }
+
     function setLatency(id, value) {
         const next = Object.assign({}, latency)
         next[id] = value
@@ -61,7 +81,7 @@ Flickable {
     function latencyText(id) {
         const value = latency[id]
         if (!value) return ""
-        return value.state === "ALIVE" ? "ALIVE " + value.ms + " ms" : value.state
+        return I18n.t(value.state) + (value.state === "ALIVE" ? " " + value.ms + " " + I18n.t("ms") : "")
     }
 
     function isActiveNode(profileId, nodeId) {
@@ -129,14 +149,13 @@ Flickable {
         if (speedTesting || checking || busy) return
         const target = pending !== null ? pending : activeSel
         if (target === null) {
-            message = "SELECT A SERVER FIRST"
+            message = { key: "SELECT A SERVER FIRST" }
             return
         }
         speedFor = target.name ?? nodeName(target.profile, target.node)
-        speedText = ""
-        speedState = ""
+        speedResult = null
         speedTesting = true
-        message = ""
+        message = null
         speedProc.command = [bin + "xray-servers", "speedtest", target.profile, target.node]
         speedProc.running = true
     }
@@ -149,7 +168,7 @@ Flickable {
                 next[node.id] = { state: "CHECKING" }
         latency = next
         checking = true
-        message = ""
+        message = null
         checkProc.command = [bin + "xray-servers", "check", "--json-lines", "--jobs", "6", "--timeout", "5"]
         checkProc.running = true
     }
@@ -159,7 +178,7 @@ Flickable {
         actionProc.run([bin + "xray-servers", "apply", profileId, nodeId, "--restart"], "", function(code) {
             if (code === 0) {
                 page.pending = null
-                page.message = "APPLIED · " + name
+                page.message = { key: "APPLIED", detail: name }
                 settle.restart()
             }
         })
@@ -171,7 +190,7 @@ Flickable {
         actionProc.run([bin + "xray-servers", "import-link"], value, function(code) {
             if (code === 0) {
                 linkField.clear()
-                page.message = "SERVER ADDED"
+                page.message = { key: "SERVER ADDED" }
                 page.reloadServers()
             }
         })
@@ -183,7 +202,7 @@ Flickable {
         actionProc.run([bin + "xray-servers", "import-sub"], value, function(code) {
             if (code === 0) {
                 subField.clear()
-                page.message = "SUBSCRIPTION ADDED"
+                page.message = { key: "SUBSCRIPTION ADDED" }
                 page.reloadServers()
             }
         })
@@ -193,7 +212,7 @@ Flickable {
         if (busy) return
         actionProc.run([bin + "xray-servers", "refresh-all"], "", function(code) {
             if (code === 0) {
-                page.message = "SUBSCRIPTIONS UPDATED"
+                page.message = { key: "SUBSCRIPTIONS UPDATED" }
                 page.reloadServers()
             }
         })
@@ -204,7 +223,7 @@ Flickable {
         actionProc.run([bin + "xray-servers", "remove", profileId, nodeId], "", function(code) {
             if (code === 0) {
                 if (page.isPendingNode(profileId, nodeId)) page.pending = null
-                page.message = "SERVER REMOVED"
+                page.message = { key: "SERVER REMOVED" }
                 page.reloadServers()
             }
         })
@@ -215,7 +234,7 @@ Flickable {
         const up = serviceState === "active" || serviceState === "activating"
         actionProc.run([bin + "xray-servers", "service", up ? "stop" : "start"], "", function(code) {
             if (code === 0) {
-                page.message = up ? "SERVICE STOPPED" : "SERVICE STARTED"
+                page.message = { key: up ? "SERVICE STOPPED" : "SERVICE STARTED" }
                 settle.restart()
             }
         })
@@ -248,7 +267,7 @@ Flickable {
         stdout: StdioCollector { id: listOut }
         onExited: function(code) {
             if (code !== 0) {
-                page.listError = "LIST ERROR · " + (listErr.text.trim() || listOut.text.trim() || ("exit " + code))
+                page.listError = { key: "LIST ERROR", detail: listErr.text.trim() || listOut.text.trim(), code: code }
                 return
             }
             try {
@@ -258,9 +277,9 @@ Flickable {
                 page.activeKnown = data.activeKnown !== false
                 page.configNode = data.configNode || ""
                 page.rebuildRows()
-                page.listError = ""
+                page.listError = null
             } catch (error) {
-                page.listError = "LIST ERROR · " + (listErr.text.trim() || error.message)
+                page.listError = { key: "LIST ERROR", detail: listErr.text.trim() || error.message }
             }
         }
     }
@@ -303,10 +322,9 @@ Flickable {
         onExited: function(code) {
             page.busy = false
             if (code !== 0) {
-                const err = actionErr.text.trim() || ("exit " + code)
-                page.message = "ERROR · " + err
-                if (/password|authentication/i.test(err))
-                    page.message += " · run vpn-system/install-system.sh"
+                const err = actionErr.text.trim()
+                page.message = { key: "ERROR", error: true, detail: err, code: code,
+                                 auth: /password|authentication/i.test(err) }
             }
             const callback = after
             after = null
@@ -316,7 +334,7 @@ Flickable {
             command = args
             environment = payload ? ({ LUNAR_XRAY_STDIN: payload }) : ({})
             after = callback
-            page.message = ""
+            page.message = null
             page.busy = true
             running = true
         }
@@ -329,8 +347,8 @@ Flickable {
         onExited: function(code) {
             if (code === 0) {
                 page.reloadServers()
-            } else if (page.active && page.message === "") {
-                page.message = "SUBSCRIPTIONS · using cached list"
+            } else if (page.active && !page.message) {
+                page.message = { key: "SUBSCRIPTIONS · using cached list" }
             }
         }
     }
@@ -354,7 +372,7 @@ Flickable {
         onExited: function(code) {
             page.checking = false
             if (code !== 0)
-                page.message = "CHECK ERROR · " + (checkErr.text.trim() || ("exit " + code))
+                page.message = { key: "CHECK ERROR", error: true, detail: checkErr.text.trim(), code: code }
         }
     }
 
@@ -367,26 +385,16 @@ Flickable {
                 try {
                     const result = JSON.parse(text)
                     if (result.name) page.speedFor = result.name
-                    if (result.state === "OK") {
-                        const down = Number(result.down_mbps ?? 0).toFixed(1)
-                        const up = Number(result.up_mbps ?? 0).toFixed(1)
-                        const sample = (result.down_partial || result.up_partial) ? " · 8s sample" : ""
-                        page.speedText = "↓ " + down + " Mbps   ↑ " + up + " Mbps" + sample
-                        page.speedState = "OK"
-                    } else {
-                        page.speedText = result.state + (result.stage ? " · " + result.stage : "")
-                        page.speedState = result.state
-                    }
+                    page.speedResult = result
                 } catch (error) {
-                    page.speedText = "PARSE ERROR"
-                    page.speedState = "ERROR"
+                    page.speedResult = { state: "PARSE ERROR" }
                 }
             }
         }
         onExited: function(code) {
             page.speedTesting = false
-            if (code !== 0 && page.speedText === "")
-                page.message = "SPEEDTEST ERROR · " + (speedErr.text.trim() || ("exit " + code))
+            if (code !== 0 && !page.speedResult)
+                page.message = { key: "SPEEDTEST ERROR", error: true, detail: speedErr.text.trim(), code: code }
         }
     }
 
@@ -396,17 +404,17 @@ Flickable {
     Timer {
         interval: 180000
         running: page.busy
-        onTriggered: { page.busy = false; page.message = "ERROR · operation timed out" }
+        onTriggered: { page.busy = false; page.message = { key: "TIMEOUT", error: true } }
     }
     Timer {
         interval: 180000
         running: page.checking
-        onTriggered: { page.checking = false; page.message = "CHECK ERROR · timed out" }
+        onTriggered: { page.checking = false; page.message = { key: "CHECK TIMEOUT", error: true } }
     }
     Timer {
         interval: 180000
         running: page.speedTesting
-        onTriggered: { page.speedTesting = false; page.message = "SPEEDTEST ERROR · timed out" }
+        onTriggered: { page.speedTesting = false; page.message = { key: "SPEEDTEST TIMEOUT", error: true } }
     }
 
     ColumnLayout {
@@ -425,18 +433,18 @@ Flickable {
                 font.pixelSize: 9
             }
             Item { Layout.fillWidth: true }
-            Btn { label: page.busy ? "…" : "REFRESH"; onClicked: page.refreshSubscriptions() }
-            Btn { label: page.checking ? "CHECKING…" : "CHECK ALL"; onClicked: page.checkAll() }
-            Btn { label: page.speedTesting ? "SPEED…" : "SPEED"; onClicked: page.speedTest() }
+            Btn { label: page.busy ? "…" : I18n.t("REFRESH"); onClicked: page.refreshSubscriptions() }
+            Btn { label: page.checking ? I18n.t("CHECKING") + "…" : I18n.t("CHECK ALL"); onClicked: page.checkAll() }
+            Btn { label: I18n.t("SPEED") + (page.speedTesting ? "…" : ""); onClicked: page.speedTest() }
         }
 
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.message !== ""
-            text: page.message
+            visible: page.message !== null
+            text: page.messageText(page.message)
             textFormat: Text.PlainText
-            color: page.message.includes("ERROR ·") || page.message.endsWith("FAILED") ? "#e08a8a" : "#8fbf8f"
+            color: page.message?.error ? "#e08a8a" : "#8fbf8f"
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -444,12 +452,11 @@ Flickable {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.speedTesting || page.speedText !== ""
-            text: page.speedTesting
-                ? "SPEED · " + page.speedFor + " · testing…"
-                : "SPEED · " + page.speedFor + " · " + page.speedText
+            visible: page.speedTesting || page.speedResult !== null
+            text: I18n.t("SPEED") + " · " + page.speedFor + " · "
+                + (page.speedTesting ? I18n.t("testing…") : page.speedText(page.speedResult))
             color: page.speedTesting ? "#999999"
-                 : page.speedState === "OK" ? "#8fbf8f" : "#c9a86a"
+                 : page.speedResult?.state === "OK" ? "#8fbf8f" : "#c9a86a"
             font.family: "monospace"
             font.pixelSize: 9
         }
@@ -457,11 +464,11 @@ Flickable {
         ListRow {
             Layout.fillWidth: true
             title: "xray.service"
-            subtitle: page.serviceState === "active" ? "Connected"
-                    : page.serviceState === "activating" ? "Connecting…"
-                    : page.serviceState === "failed" ? "Failed · journalctl -u xray.service"
-                    : "Disconnected"
-            trailing: page.serviceState === "active" ? "ON" : "OFF"
+            subtitle: page.serviceState === "active" ? I18n.t("Connected")
+                    : page.serviceState === "activating" ? I18n.t("Connecting…")
+                    : page.serviceState === "failed" ? I18n.t("Failed") + " · journalctl -u xray.service"
+                    : I18n.t("Disconnected")
+            trailing: I18n.t(page.serviceState === "active" ? "ON" : "OFF")
             highlighted: page.serviceState === "active"
             onClicked: page.toggleService()
         }
@@ -472,7 +479,7 @@ Flickable {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: "SERVERS" + (page.nodeCount ? " · " + page.nodeCount : "")
+                text: I18n.t("SERVERS") + (page.nodeCount ? " · " + page.nodeCount : "")
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -481,13 +488,13 @@ Flickable {
             }
             Text {
                 visible: page.activeSel === null && page.configNode !== "" && !page.activeKnown
-                text: "custom config"
+                text: I18n.t("custom config")
                 color: "#c9a86a"
                 font.family: "monospace"
                 font.pixelSize: 9
             }
             Text {
-                text: page.serversOpen ? "HIDE" : "SHOW"
+                text: I18n.t(page.serversOpen ? "HIDE" : "SHOW")
                 color: "#999999"
                 font.family: "monospace"
                 font.pixelSize: 9
@@ -502,8 +509,8 @@ Flickable {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.listError !== ""
-            text: page.listError
+            visible: page.listError !== null
+            text: page.messageText(page.listError)
             textFormat: Text.PlainText
             color: "#e08a8a"
             font.family: "monospace"
@@ -588,8 +595,8 @@ Flickable {
                             title: label.text
                             subtitle: node ? node.host + ":" + node.port + " · "
                                     + node.transport + " · " + node.security : ""
-                            trailing: chosen ? (lat === "" ? "→ SELECTED" : "→ " + lat)
-                                    : (current ? "ACTIVE" + (lat === "" ? "" : " · " + lat) : lat)
+                            trailing: chosen ? "→ " + (lat || I18n.t("SELECTED"))
+                                    : (current ? I18n.t("ACTIVE") + (lat === "" ? "" : " · " + lat) : lat)
                             highlighted: current
                             selected: chosen
                             onClicked: {
@@ -615,8 +622,8 @@ Flickable {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.profiles.length === 0 && page.listError === ""
-            text: "Серверов нет. Добавь vless:// ссылку или подписку ниже."
+            visible: page.profiles.length === 0 && !page.listError
+            text: I18n.t("No servers. Add a vless:// link or subscription below.")
             color: "#555555"
             font.family: "monospace"
             font.pixelSize: 9
@@ -626,7 +633,7 @@ Flickable {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: page.rows.length > 0 && page.serversOpen
-            text: "Клик — выделить · двойной клик — применить · ПКМ — удалить"
+            text: I18n.t("Click to select · Double-click to apply · Right-click to remove")
             color: "#555555"
             font.family: "monospace"
             font.pixelSize: 9
@@ -636,7 +643,7 @@ Flickable {
 
         Text {
             Layout.fillWidth: true
-            text: "IMPORT · VLESS / ПОДПИСКА"
+            text: I18n.t("IMPORT · VLESS / SUBSCRIPTION")
             color: "#777777"
             font.family: "monospace"
             font.letterSpacing: 1.4
@@ -651,7 +658,7 @@ Flickable {
                 placeholder: "vless://…"
                 onAccepted: page.importLink()
             }
-            Btn { label: "ADD"; onClicked: page.importLink() }
+            Btn { label: I18n.t("ADD"); onClicked: page.importLink() }
         }
 
         RowLayout {
@@ -659,18 +666,18 @@ Flickable {
             Field {
                 id: subField
                 Layout.fillWidth: true
-                placeholder: "https://… (subscription)"
+                placeholder: I18n.t("https://… (subscription)")
                 echoMode: TextInput.Password
                 onAccepted: page.importSubscription()
             }
-            Btn { label: "ADD SUB"; onClicked: page.importSubscription() }
+            Btn { label: I18n.t("ADD SUB"); onClicked: page.importSubscription() }
         }
 
         Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: "#292929" }
 
         // ── Приложения: запуск мимо туннеля ──
         Text {
-            text: "APPS · ЗАПУСК МИМО VPN"
+            text: I18n.t("APPS · BYPASS VPN")
             color: "#777777"
             font.family: "monospace"
             font.letterSpacing: 1.4
@@ -685,7 +692,7 @@ Flickable {
                 Layout.fillWidth: true
                 title: modelData.label
                 subtitle: modelData.cmd
-                trailing: "RUN"
+                trailing: I18n.t("RUN")
                 onClicked: {
                     const argv = modelData.cmd.trim().split(/\s+/).filter(part => part !== "")
                     Quickshell.execDetached([page.bin + "novpn"].concat(argv))
@@ -697,7 +704,7 @@ Flickable {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: page.bypassApps.length === 0
-            text: "Пусто. Добавь строки «Название|команда» в ~/.config/vpn-bypass/apps.txt"
+            text: I18n.t("No apps. Add “Name|command” lines to ~/.config/vpn-bypass/apps.txt")
             color: "#555555"
             font.family: "monospace"
             font.pixelSize: 9
@@ -711,7 +718,7 @@ Flickable {
 
             Text {
                 Layout.fillWidth: true
-                text: "BYPASS · IP / ДОМЕНЫ"
+                text: I18n.t("BYPASS · IP / DOMAINS")
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -719,14 +726,14 @@ Flickable {
                 elide: Text.ElideRight
             }
             Btn {
-                label: "+ CLIPBOARD"
+                label: I18n.t("+ CLIPBOARD")
                 onClicked: {
                     Quickshell.execDetached([page.bin + "vpn-bypass", "clip"])
                     settle.restart()
                 }
             }
             Btn {
-                label: "RELOAD"
+                label: I18n.t("RELOAD")
                 onClicked: {
                     Quickshell.execDetached([page.bin + "vpn-bypass", "reload"])
                     settle.restart()
@@ -741,7 +748,7 @@ Flickable {
                 required property var modelData
                 Layout.fillWidth: true
                 title: modelData.value
-                subtitle: modelData.kind === "domain" ? "Домен" : "IP / подсеть"
+                subtitle: I18n.t(modelData.kind === "domain" ? "Domain" : "IP / subnet")
                 onSecondaryClicked: {
                     Quickshell.execDetached([page.bin + "vpn-bypass", "rm", modelData.value])
                     settle.restart()
@@ -752,9 +759,8 @@ Flickable {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: page.bypassEntries.length === 0
-                ? "Скопируй домен или IP и нажми + CLIPBOARD."
-                : "ПКМ по записи — удалить. Скопируй домен или IP и нажми + CLIPBOARD."
+            text: (page.bypassEntries.length ? I18n.t("Right-click an entry to remove it.") + " " : "")
+                + I18n.t("Copy a domain or IP and click + CLIPBOARD.")
             color: "#555555"
             font.family: "monospace"
             font.pixelSize: 9

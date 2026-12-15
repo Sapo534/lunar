@@ -42,7 +42,7 @@ Flickable {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Cap { text: "CPU" }
+                Cap { text: I18n.t("CPU") }
                 Text {
                     Layout.fillWidth: true
                     text: SysStats.cpuModel
@@ -69,7 +69,7 @@ Flickable {
             }
 
             Text {
-                text: "—— LOAD %     ┄┄ TEMP °C     60 s"
+                text: I18n.t("—— LOAD %     ┄┄ TEMP °C     60 s")
                 color: "#555555"
                 font.family: "monospace"
                 font.pixelSize: 9
@@ -114,7 +114,7 @@ Flickable {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Cap { text: "GPU" }
+                Cap { text: I18n.t("GPU") }
                 Text {
                     Layout.fillWidth: true
                     text: SysStats.gpuName
@@ -143,8 +143,8 @@ Flickable {
             KV {
                 Layout.fillWidth: true
                 visible: SysStats.gpuMemTotal > 0
-                k: "VRAM"
-                v: Math.round(SysStats.gpuMemUsed) + " / " + Math.round(SysStats.gpuMemTotal) + " MiB"
+                k: I18n.t("VRAM")
+                v: Math.round(SysStats.gpuMemUsed) + " / " + Math.round(SysStats.gpuMemTotal) + " " + I18n.t("MiB")
             }
             Meter {
                 Layout.fillWidth: true
@@ -159,7 +159,7 @@ Flickable {
 
             RowLayout {
                 Layout.fillWidth: true
-                Cap { text: "MEMORY" }
+                Cap { text: I18n.t("MEMORY") }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: SysStats.fmtKiB(SysStats.ramUsed) + " / " + SysStats.fmtKiB(SysStats.ramTotal)
@@ -178,7 +178,7 @@ Flickable {
                     Layout.preferredHeight: 92
                     live: page.active
                     centerText: Math.round(SysStats.ramPct) + "%"
-                    subText: "RAM"
+                    subText: I18n.t("RAM")
                     segments: SysStats.ramTotal > 0 ? [
                         { value: SysStats.ramUsed / SysStats.ramTotal,
                           color: SysStats.ramPct >= 90 ? "#ff7a7a" : "#e8e8e8" },
@@ -193,23 +193,23 @@ Flickable {
 
                     KV {
                         Layout.fillWidth: true
-                        k: "USED"
+                        k: I18n.t("USED")
                         v: SysStats.fmtKiB(SysStats.ramUsed)
                     }
                     KV {
                         Layout.fillWidth: true
-                        k: "CACHE"
+                        k: I18n.t("CACHE")
                         v: SysStats.fmtKiB(Math.min(SysStats.ramCached, SysStats.ramTotal - SysStats.ramUsed))
                     }
                     KV {
                         Layout.fillWidth: true
-                        k: "FREE"
+                        k: I18n.t("FREE")
                         v: SysStats.fmtKiB(Math.max(0, SysStats.ramTotal - SysStats.ramUsed - SysStats.ramCached))
                     }
                     KV {
                         Layout.fillWidth: true
                         visible: SysStats.swapTotal > 0
-                        k: "SWAP"
+                        k: I18n.t("SWAP")
                         v: SysStats.fmtKiB(SysStats.swapUsed) + " / " + SysStats.fmtKiB(SysStats.swapTotal)
                     }
                     Meter {
@@ -236,10 +236,10 @@ Flickable {
 
             RowLayout {
                 Layout.fillWidth: true
-                Cap { text: "DISKS" }
+                Cap { text: I18n.t("DISKS") }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: "BAR — показывать в баре"
+                    text: I18n.t("BAR — show in the bar")
                     color: "#555555"
                     font.family: "monospace"
                     font.pixelSize: 9
@@ -294,7 +294,7 @@ Flickable {
                     }
 
                     Btn {
-                        label: "BAR"
+                        label: I18n.t("BAR")
                         active: MonCfg.diskShown(diskRow.modelData)
                         onClicked: MonCfg.toggleDisk(diskRow.modelData)
                     }
@@ -309,10 +309,10 @@ Flickable {
 
             RowLayout {
                 Layout.fillWidth: true
-                Cap { text: "BATTERY" }
+                Cap { text: I18n.t("BATTERY") }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: SysStats.batState.toUpperCase()
+                    text: I18n.t(SysStats.batState).toUpperCase()
                     color: "#999999"
                     font.family: "monospace"
                     font.pixelSize: 10
@@ -341,14 +341,14 @@ Flickable {
 
             KV {
                 Layout.fillWidth: true
-                k: SysStats.charging ? "TO FULL" : "TO EMPTY"
+                k: I18n.t(SysStats.charging ? "TO FULL" : "TO EMPTY")
                 v: SysStats.fmtTime(SysStats.charging ? SysStats.bat.timeToFull : SysStats.bat.timeToEmpty)
             }
             KV {
                 Layout.fillWidth: true
                 visible: (SysStats.bat?.changeRate ?? 0) > 0
-                k: "POWER"
-                v: (SysStats.bat?.changeRate ?? 0).toFixed(1) + " W"
+                k: I18n.t("POWER DRAW")
+                v: I18n.decimal(SysStats.bat?.changeRate ?? 0) + " " + I18n.t("W")
             }
         }
 
@@ -356,26 +356,26 @@ Flickable {
         Panel {
             Layout.fillWidth: true
 
-            Cap { text: "IN BAR" }
+            Cap { text: I18n.t("IN BAR") }
 
             Flow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 6
 
-                Btn { label: "SHOW"; active: MonCfg.a.barEnabled; onClicked: MonCfg.toggle("barEnabled") }
-                Btn { label: "CPU %"; active: MonCfg.a.barCpu; onClicked: MonCfg.toggle("barCpu") }
-                Btn { label: "CPU °C"; active: MonCfg.a.barCpuTemp; onClicked: MonCfg.toggle("barCpuTemp") }
-                Btn { label: "GPU %"; active: MonCfg.a.barGpu; onClicked: MonCfg.toggle("barGpu") }
-                Btn { label: "GPU °C"; active: MonCfg.a.barGpuTemp; onClicked: MonCfg.toggle("barGpuTemp") }
-                Btn { label: "RAM"; active: MonCfg.a.barRam; onClicked: MonCfg.toggle("barRam") }
-                Btn { label: "BATTERY"; active: MonCfg.a.barBattery; onClicked: MonCfg.toggle("barBattery") }
+                Btn { label: I18n.t("SHOW"); active: MonCfg.a.barEnabled; onClicked: MonCfg.toggle("barEnabled") }
+                Btn { label: I18n.t("CPU") + " %"; active: MonCfg.a.barCpu; onClicked: MonCfg.toggle("barCpu") }
+                Btn { label: I18n.t("CPU") + " °C"; active: MonCfg.a.barCpuTemp; onClicked: MonCfg.toggle("barCpuTemp") }
+                Btn { label: I18n.t("GPU") + " %"; active: MonCfg.a.barGpu; onClicked: MonCfg.toggle("barGpu") }
+                Btn { label: I18n.t("GPU") + " °C"; active: MonCfg.a.barGpuTemp; onClicked: MonCfg.toggle("barGpuTemp") }
+                Btn { label: I18n.t("RAM"); active: MonCfg.a.barRam; onClicked: MonCfg.toggle("barRam") }
+                Btn { label: I18n.t("BATTERY"); active: MonCfg.a.barBattery; onClicked: MonCfg.toggle("barBattery") }
             }
 
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: "Разделы для бара — кнопка BAR у диска. Конфиг: ~/.config/lunar/monitor.json"
+                text: I18n.t("Use BAR next to a disk to show it in the bar. Config: ~/.config/lunar/monitor.json")
                 color: "#555555"
                 font.family: "monospace"
                 font.pixelSize: 9

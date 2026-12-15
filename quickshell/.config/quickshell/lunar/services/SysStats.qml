@@ -73,14 +73,14 @@ Singleton {
         const u = ["B", "KiB", "MiB", "GiB", "TiB"]
         let i = 0
         while (b >= 1024 && i < u.length - 1) { b /= 1024; i++ }
-        return (i >= 3 ? b.toFixed(1) : Math.round(b)) + " " + u[i]
+        return (i >= 3 ? I18n.decimal(b) : Math.round(b)) + " " + I18n.t(u[i])
     }
     function fmtKiB(k) { return fmtBytes(k * 1024) }
     function fmtTime(s) {
         if (!s || s <= 0) return "—"
         const h = Math.floor(s / 3600)
         const m = Math.floor((s % 3600) / 60)
-        return h > 0 ? h + "h " + m + "m" : m + "m"
+        return (h > 0 ? h + " " + I18n.t("h") + " " : "") + m + " " + I18n.t("m")
     }
 
     // ── парсеры ──

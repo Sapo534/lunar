@@ -1,8 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import "../components"
+import "../services"
 
 PopupWindow {
     id: cp
@@ -17,10 +20,11 @@ PopupWindow {
     // ── календарь ──
     function fmtDate(d) { return Qt.formatDate(d, "yyyy-MM-dd") }
     function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1) }
-    // сетка с понедельника, 6 недель
+    // Keep storage keys ISO, but align the grid to the selected locale.
+    readonly property int firstDay: I18n.locale.firstDayOfWeek
     function cellDate(i) {
         const f = viewMonth
-        const off = (f.getDay() + 6) % 7
+        const off = (f.getDay() - firstDay + 7) % 7
         return new Date(f.getFullYear(), f.getMonth(), 1 - off + i)
     }
 
@@ -75,7 +79,7 @@ PopupWindow {
                 ColumnLayout {
                     spacing: 3
                     Text {
-                        text: "TIME & PLANNER"
+                        text: I18n.t("TIME & PLANNER")
                         color: "#f2f2f2"
                         font.family: "monospace"
                         font.bold: true
@@ -83,7 +87,8 @@ PopupWindow {
                         font.pixelSize: 13
                     }
                     Text {
-                        text: Qt.formatDate(new Date(cp.svc.nowMs), "dddd, d MMMM yyyy").toUpperCase()
+                        text: new Date(cp.svc.nowMs).toLocaleDateString(I18n.locale,
+                            I18n.russian ? "dddd, d MMMM yyyy" : "dddd, MMMM d, yyyy").toUpperCase()
                         color: "#666666"
                         font.family: "monospace"
                         font.pixelSize: 9
@@ -98,8 +103,8 @@ PopupWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Btn { label: "CALENDAR"; active: cp.tab === 0; onClicked: cp.tab = 0 }
-                Btn { label: "CLOCK"; active: cp.tab === 1; onClicked: cp.tab = 1 }
+                Btn { label: I18n.t("CALENDAR"); active: cp.tab === 0; onClicked: cp.tab = 0 }
+                Btn { label: I18n.t("CLOCK"); active: cp.tab === 1; onClicked: cp.tab = 1 }
                 Item { Layout.fillWidth: true }
             }
 
@@ -108,7 +113,7 @@ PopupWindow {
                 Layout.fillWidth: true
                 visible: cp.svc.ringing
                 active: true
-                label: "■ STOP — " + cp.svc.ringText
+                label: "■ " + I18n.t("STOP") + " — " + cp.svc.ringText
                 onClicked: cp.svc.dismiss()
             }
 
@@ -134,7 +139,8 @@ PopupWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: Qt.formatDate(cp.viewMonth, "MMMM yyyy").toUpperCase()
+                            text: I18n.locale.standaloneMonthName(cp.viewMonth.getMonth()).toUpperCase()
+                                + " " + cp.viewMonth.getFullYear()
                             color: "#eeeeee"
                             font.family: "monospace"
                             font.letterSpacing: 1.2
@@ -142,7 +148,7 @@ PopupWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Btn {
-                            label: "TODAY"
+                            label: I18n.t("TODAY")
                             onClicked: {
                                 const n = new Date()
                                 cp.viewMonth = cp.firstOfMonth(n)
@@ -163,12 +169,12 @@ PopupWindow {
                         rowSpacing: 2
 
                         Repeater {
-                            model: ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+                            model: 7
                             delegate: Text {
-                                required property string modelData
+                                required property int index
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
-                                text: modelData
+                                text: I18n.locale.dayName((cp.firstDay + index) % 7, Locale.ShortFormat).toUpperCase()
                                 color: "#666666"
                                 font.family: "monospace"
                                 font.pixelSize: 9
@@ -227,7 +233,7 @@ PopupWindow {
                     Rectangle { Layout.fillWidth: true; height: 1; color: "#292929" }
 
                     Text {
-                        text: "PLANNER · " + Qt.formatDate(new Date(cp.selected + "T00:00:00"), "dd MMM").toUpperCase()
+                        text: I18n.t("PLANNER") + " · " + I18n.shortDate(new Date(cp.selected + "T00:00:00"))
                         color: "#777777"
                         font.family: "monospace"
                         font.letterSpacing: 1.4
@@ -266,8 +272,8 @@ PopupWindow {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 text: cp.svc.eventsOn(cp.selected).length === 0
-                                    ? "На этот день пусто."
-                                    : "ЛКМ — выполнено, ПКМ — удалить."
+                                    ? I18n.t("No events for this day.")
+                                    : I18n.t("Click to mark as done, right-click to delete.")
                                 color: "#555555"
                                 font.family: "monospace"
                                 font.pixelSize: 9
@@ -282,19 +288,19 @@ PopupWindow {
                         Field {
                             id: evTime
                             Layout.preferredWidth: 62
-                            placeholder: "HH:MM"
+                            placeholder: I18n.t("HH:MM")
                             maxLength: 5
                             onAccepted: evText.focusInput()
                         }
                         Field {
                             id: evText
                             Layout.fillWidth: true
-                            placeholder: "Новое дело…"
+                            placeholder: I18n.t("New task…")
                             onAccepted: addEv.clicked()
                         }
                         Btn {
                             id: addEv
-                            label: "ADD"
+                            label: I18n.t("ADD")
                             onClicked: {
                                 // пустое время = дело на весь день; кривое — не добавляем
                                 const raw = evTime.text.trim()
@@ -335,7 +341,7 @@ PopupWindow {
 
                         // ── таймер ──
                         Text {
-                            text: "TIMER"
+                            text: I18n.t("TIMER")
                             color: "#777777"
                             font.family: "monospace"
                             font.letterSpacing: 1.4
@@ -358,10 +364,10 @@ PopupWindow {
                             Item { Layout.fillWidth: true }
 
                             Btn {
-                                label: cp.svc.timerRunning ? "PAUSE" : "RESUME"
+                                label: I18n.t(cp.svc.timerRunning ? "PAUSE" : "RESUME")
                                 onClicked: cp.svc.timerRunning ? cp.svc.pauseTimer() : cp.svc.resumeTimer()
                             }
-                            Btn { label: "RESET"; onClicked: cp.svc.resetTimer() }
+                            Btn { label: I18n.t("RESET"); onClicked: cp.svc.resetTimer() }
                         }
 
                         Rectangle {
@@ -388,7 +394,7 @@ PopupWindow {
                                 model: [1, 5, 10, 25]
                                 delegate: Btn {
                                     required property int modelData
-                                    label: modelData + " MIN"
+                                    label: modelData + " " + I18n.t("MIN")
                                     onClicked: cp.svc.startTimer(modelData * 60)
                                 }
                             }
@@ -403,13 +409,13 @@ PopupWindow {
                             Field {
                                 id: tmMin
                                 Layout.preferredWidth: 90
-                                placeholder: "минуты"
+                                placeholder: I18n.t("minutes")
                                 maxLength: 5
                                 onAccepted: tmGo.clicked()
                             }
                             Btn {
                                 id: tmGo
-                                label: "START"
+                                label: I18n.t("START")
                                 onClicked: {
                                     const m = parseFloat(tmMin.text.replace(",", "."))
                                     if (m > 0) {
@@ -425,7 +431,7 @@ PopupWindow {
 
                         // ── будильники ──
                         Text {
-                            text: "ALARMS"
+                            text: I18n.t("ALARMS")
                             color: "#777777"
                             font.family: "monospace"
                             font.letterSpacing: 1.4
@@ -439,8 +445,8 @@ PopupWindow {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 title: modelData.time
-                                subtitle: modelData.daily ? "Каждый день" : "Один раз"
-                                trailing: modelData.enabled ? "ON" : "OFF"
+                                subtitle: I18n.t(modelData.daily ? "Every day" : "Once")
+                                trailing: I18n.t(modelData.enabled ? "ON" : "OFF")
                                 highlighted: modelData.enabled
                                 onClicked: cp.svc.toggleAlarm(modelData.id)
                                 onSecondaryClicked: cp.svc.removeAlarm(modelData.id)
@@ -451,8 +457,8 @@ PopupWindow {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             text: cp.svc.alarms.length === 0
-                                ? "Будильников нет."
-                                : "ЛКМ — вкл/выкл, ПКМ — удалить."
+                                ? I18n.t("No alarms.")
+                                : I18n.t("Click to toggle, right-click to delete.")
                             color: "#555555"
                             font.family: "monospace"
                             font.pixelSize: 9
@@ -465,20 +471,20 @@ PopupWindow {
                             Field {
                                 id: alTime
                                 Layout.preferredWidth: 70
-                                placeholder: "HH:MM"
+                                placeholder: I18n.t("HH:MM")
                                 maxLength: 5
                                 onAccepted: alGo.clicked()
                             }
                             Btn {
                                 id: alDaily
                                 property bool daily: true
-                                label: daily ? "DAILY" : "ONCE"
+                                label: I18n.t(daily ? "DAILY" : "ONCE")
                                 active: daily
                                 onClicked: daily = !daily
                             }
                             Btn {
                                 id: alGo
-                                label: "ADD"
+                                label: I18n.t("ADD")
                                 onClicked: {
                                     if (cp.svc.addAlarm(cp.svc.normTime(alTime.text), alDaily.daily))
                                         alTime.clear()

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import "../components"
+import "../services"
 
 Flickable {
     id: page
@@ -18,11 +19,11 @@ Flickable {
     onActiveChanged: if (!active) armed = ""
 
     readonly property var actions: [
-        { id: "logout",   label: "LOG OUT",  hint: "Завершить сессию",
+        { id: "logout",   label: "LOG OUT",  hint: "End session",
           cmd: ["sh", "-c", "loginctl terminate-session \"$XDG_SESSION_ID\" 2>/dev/null || hyprctl dispatch exit"] },
-        { id: "reboot",   label: "REBOOT",   hint: "Перезагрузить компьютер",
+        { id: "reboot",   label: "REBOOT",   hint: "Restart computer",
           cmd: ["systemctl", "reboot"] },
-        { id: "poweroff", label: "SHUTDOWN", hint: "Выключить компьютер",
+        { id: "poweroff", label: "SHUTDOWN", hint: "Turn off computer",
           cmd: ["systemctl", "poweroff"] }
     ]
 
@@ -35,7 +36,7 @@ Flickable {
         spacing: 8
 
         Text {
-            text: "POWER"
+            text: I18n.t("POWER")
             color: "#777777"
             font.family: "monospace"
             font.letterSpacing: 1.4
@@ -51,9 +52,9 @@ Flickable {
 
                 Layout.fillWidth: true
                 implicitHeight: 50
-                title: modelData.label
-                subtitle: isArmed ? "Нажми ещё раз для подтверждения" : modelData.hint
-                trailing: isArmed ? "CONFIRM" : ""
+                title: I18n.t(modelData.label)
+                subtitle: I18n.t(isArmed ? "Click again to confirm" : modelData.hint)
+                trailing: isArmed ? I18n.t("CONFIRM") : ""
                 highlighted: isArmed
 
                 onClicked: {

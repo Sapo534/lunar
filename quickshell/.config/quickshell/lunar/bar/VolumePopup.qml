@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import Quickshell.Services.Pipewire
 import "../components"
+import "../services"
 
 BarPopup {
     preferredWidth: 142
@@ -73,7 +74,7 @@ BarPopup {
         IconButton {
             Layout.alignment: Qt.AlignHCenter
             glyph: channel.glyph + (channel.muted ? "-muted" : "")
-            text: (channel.muted ? "Включить: " : "Выключить: ")
+            text: I18n.t(channel.muted ? "Unmute" : "Mute") + ": "
                   + (channel.node?.description || channel.label)
             active: channel.muted
             onClicked: if (channel.audio) channel.audio.muted = !channel.muted
@@ -85,8 +86,8 @@ BarPopup {
         anchors.margins: 15
         spacing: 12
 
-        Channel { node: Pipewire.defaultAudioSink; glyph: "speaker"; label: "Вывод звука" }
+        Channel { node: Pipewire.defaultAudioSink; glyph: "speaker"; label: I18n.t("Audio output") }
         Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#292929" }
-        Channel { node: Pipewire.defaultAudioSource; glyph: "mic"; label: "Микрофон" }
+        Channel { node: Pipewire.defaultAudioSource; glyph: "mic"; label: I18n.t("Microphone") }
     }
 }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../components"
+import "../services"
 
 ColumnLayout {
     id: s
@@ -27,14 +28,14 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
 
         Text {
-            text: s.audio ? (s.audio.muted ? "MUTED" : Math.round(s.audio.volume * 100) + "%") : "—"
+            text: s.audio ? (s.audio.muted ? I18n.t("MUTED") : Math.round(s.audio.volume * 100) + "%") : "—"
             color: "#ffffff"
             font.family: "monospace"
             font.pixelSize: 12
         }
 
         Btn {
-            label: s.audio?.muted ? "UNMUTE" : "MUTE"
+            label: I18n.t(s.audio?.muted ? "UNMUTE" : "MUTE")
             onClicked: if (s.audio) s.audio.muted = !s.audio.muted
         }
     }

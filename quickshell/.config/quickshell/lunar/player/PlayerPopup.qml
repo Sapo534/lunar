@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import "../components"
+import "../services"
 
 PopupWindow {
     id: pp
@@ -150,7 +151,7 @@ PopupWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: cover.status !== Image.Ready
-                    text: "NO COVER"
+                    text: I18n.t("NO COVER")
                     color: "#555555"
                     font.family: "monospace"
                     font.pixelSize: 10
@@ -211,19 +212,19 @@ PopupWindow {
 
                 Item { Layout.fillWidth: true }
                 Btn {
-                    label: "PREV"
+                    label: I18n.t("PREV")
                     enabled: pp.player?.canGoPrevious ?? false
                     opacity: enabled ? 1 : 0.35
                     onClicked: pp.player.previous()
                 }
                 Btn {
-                    label: "-5s"
+                    label: I18n.t("-5s")
                     enabled: pp.player?.canSeek ?? false
                     opacity: enabled ? 1 : 0.35
                     onClicked: pp.player.seek(-5)
                 }
                 Btn {
-                    label: pp.player?.isPlaying ? "PAUSE" : "PLAY"
+                    label: I18n.t(pp.player?.isPlaying ? "PAUSE" : "PLAY")
                     active: true
                     implicitWidth: 64
                     enabled: pp.player?.canTogglePlaying ?? false
@@ -231,13 +232,13 @@ PopupWindow {
                     onClicked: pp.player.togglePlaying()
                 }
                 Btn {
-                    label: "+5s"
+                    label: I18n.t("+5s")
                     enabled: pp.player?.canSeek ?? false
                     opacity: enabled ? 1 : 0.35
                     onClicked: pp.player.seek(5)
                 }
                 Btn {
-                    label: "NEXT"
+                    label: I18n.t("NEXT")
                     enabled: pp.player?.canGoNext ?? false
                     opacity: enabled ? 1 : 0.35
                     onClicked: pp.player.next()
@@ -255,7 +256,7 @@ PopupWindow {
                 opacity: enabled ? 1 : 0.4
 
                 Text {
-                    text: "PLAYER VOLUME"
+                    text: I18n.t("PLAYER VOLUME")
                     color: "#777777"
                     font.family: "monospace"
                     font.letterSpacing: 1.4

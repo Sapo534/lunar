@@ -58,7 +58,7 @@ Rectangle {
         Metric {
             visible: w.cpuOn
             inverted: w.open
-            label: "CPU"
+            label: I18n.t("CPU")
             value: w.join(MonCfg.a.barCpu ? w.pct(SysStats.cpu) : "",
                           MonCfg.a.barCpuTemp && SysStats.cpuTemp >= 0 ? w.deg(SysStats.cpuTemp) : "")
             warn: SysStats.cpu >= 90 || SysStats.cpuTemp >= 85
@@ -67,7 +67,7 @@ Rectangle {
         Metric {
             visible: w.gpuOn
             inverted: w.open
-            label: "GPU"
+            label: I18n.t("GPU")
             value: w.join(MonCfg.a.barGpu ? w.pct(SysStats.gpu) : "",
                           MonCfg.a.barGpuTemp && SysStats.gpuTemp >= 0 ? w.deg(SysStats.gpuTemp) : "")
             warn: SysStats.gpu >= 95 || SysStats.gpuTemp >= 85
@@ -76,7 +76,7 @@ Rectangle {
         Metric {
             visible: MonCfg.a.barRam
             inverted: w.open
-            label: "RAM"
+            label: I18n.t("RAM")
             value: w.pct(SysStats.ramPct)
             warn: SysStats.ramPct >= 90
         }
@@ -100,7 +100,7 @@ Rectangle {
         Metric {
             visible: w.batOn
             inverted: w.open
-            label: "BAT"
+            label: I18n.t("BAT")
             value: (SysStats.charging ? "+" : "") + w.pct(SysStats.batPct)
             warn: SysStats.batPct <= 15 && !SysStats.charging
         }

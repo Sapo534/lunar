@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Pipewire
+import "../services"
 
 Flickable {
     id: page
@@ -24,7 +25,7 @@ Flickable {
 
         AudioSection {
             Layout.fillWidth: true
-            title: "OUTPUT"
+            title: I18n.t("OUTPUT")
             node: Pipewire.defaultAudioSink
             nodes: page.sinks
             onPick: n => Pipewire.preferredDefaultAudioSink = n
@@ -34,7 +35,7 @@ Flickable {
 
         AudioSection {
             Layout.fillWidth: true
-            title: "INPUT"
+            title: I18n.t("INPUT")
             node: Pipewire.defaultAudioSource
             nodes: page.sources
             onPick: n => Pipewire.preferredDefaultAudioSource = n

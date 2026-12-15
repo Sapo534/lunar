@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell.Bluetooth
 import "../components"
+import "../services"
 
 Flickable {
     id: page
@@ -27,7 +28,7 @@ Flickable {
             Layout.fillWidth: true
 
             Text {
-                text: "DEVICES"
+                text: I18n.t("DEVICES")
                 color: "#777777"
                 font.family: "monospace"
                 font.letterSpacing: 1.4
@@ -38,19 +39,19 @@ Flickable {
 
             Btn {
                 visible: page.adapter !== null && page.adapter.enabled
-                label: page.adapter?.discovering ? "STOP SCAN" : "SCAN"
+                label: I18n.t(page.adapter?.discovering ? "STOP SCAN" : "SCAN")
                 onClicked: page.adapter.discovering = !page.adapter.discovering
             }
             Btn {
                 visible: page.adapter !== null
-                label: page.adapter?.enabled ? "TURN OFF" : "TURN ON"
+                label: I18n.t(page.adapter?.enabled ? "TURN OFF" : "TURN ON")
                 onClicked: page.adapter.enabled = !page.adapter.enabled
             }
         }
 
         Text {
             visible: page.adapter === null
-            text: "No Bluetooth adapter"
+            text: I18n.t("No Bluetooth adapter")
             color: "#666666"
             font.family: "monospace"
             font.pixelSize: 10
@@ -63,7 +64,7 @@ Flickable {
                 required property var modelData
                 Layout.fillWidth: true
                 title: modelData.name || modelData.address
-                subtitle: (modelData.connected ? "Connected" : modelData.paired ? "Paired" : "Available")
+                subtitle: I18n.t(modelData.connected ? "Connected" : modelData.paired ? "Paired" : "Available")
                           + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")
                 highlighted: modelData.connected
 

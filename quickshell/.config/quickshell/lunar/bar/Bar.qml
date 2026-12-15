@@ -10,6 +10,7 @@ import "../clock"
 import "../controlcenter"
 import "../monitor"
 import "../player"
+import "../services"
 
 PanelWindow {
     id: bar
@@ -215,7 +216,7 @@ PanelWindow {
                     clip: true
 
                     Text {
-                        text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || "DESKTOP"
+                        text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || I18n.t("DESKTOP")
                         color: "#eeeeee"
                         font.family: "monospace"
                         font.pixelSize: 11
@@ -225,7 +226,7 @@ PanelWindow {
                     }
 
                     Text {
-                        text: bar.tl?.title || "No active window"
+                        text: bar.tl?.title || I18n.t("No active window")
                         textFormat: Text.PlainText
                         maximumLineCount: 1
                         color: "#888888"
@@ -312,9 +313,9 @@ PanelWindow {
                 Text {
                     id: volText
                     anchors.centerIn: parent
-                    text: !bar.sinkAudio ? "VOL —"
-                        : bar.sinkAudio.muted ? "VOL MUTE"
-                        : "VOL " + Math.round(bar.sinkAudio.volume * 100) + "%"
+                    text: !bar.sinkAudio ? I18n.t("VOL") + " —"
+                        : bar.sinkAudio.muted ? I18n.t("VOL MUTE")
+                        : I18n.t("VOL") + " " + Math.round(bar.sinkAudio.volume * 100) + "%"
                     color: volume.open ? "#111111" : "#cccccc"
                     font.family: "monospace"
                     font.pixelSize: 11

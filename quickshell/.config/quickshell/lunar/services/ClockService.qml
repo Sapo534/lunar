@@ -23,7 +23,11 @@ Scope {
 
     // ── звонок ──
     property bool ringing: false
-    property string ringText: ""
+    property string ringKind: ""
+    property string ringDetail: ""
+    readonly property string ringTitle: I18n.t(ringKind)
+    readonly property string ringBody: ringKind === "Timer" ? I18n.t("Time is up") : ringDetail
+    readonly property string ringText: ringTitle + (ringBody ? " · " + ringBody : "")
     property string sound: "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
     property real soundVolume: 0.01   // 0.0–1.0, громкость звонка
 
@@ -138,10 +142,11 @@ Scope {
     }
     function chime() { if (!chimeProc.running) chimeProc.running = true }
 
-    function ring(title, body) {
-        ringText = body ? title + " · " + body : title
+    function ring(kind, detail = "") {
+        ringKind = kind
+        ringDetail = detail
         ringing = true
-        Quickshell.execDetached(["notify-send", "-u", "critical", "-a", "lunar", title, body])
+        Quickshell.execDetached(["notify-send", "-u", "critical", "-a", "lunar", ringTitle, ringBody])
         chime()
     }
     function dismiss() { ringing = false; chimeProc.running = false }
@@ -155,7 +160,7 @@ Scope {
 
         if (timerEnd > 0 && nowMs >= timerEnd) {
             resetTimer()
-            ring("Таймер", "Время вышло")
+            ring("Timer")
         }
 
         const key = Qt.formatDateTime(d, "yyyy-MM-dd HH:mm")
@@ -166,7 +171,7 @@ Scope {
 
         const hit = alarms.filter(a => a.enabled && a.time === hm)
         if (hit.length > 0) {
-            ring("Будильник", hm)
+            ring("Alarm", hm)
             if (hit.some(a => !a.daily)) {
                 alarms = alarms.map(a => (a.enabled && a.time === hm && !a.daily)
                     ? Object.assign({}, a, { enabled: false }) : a)
@@ -176,7 +181,7 @@ Scope {
 
         for (const e of events)
             if (!e.done && e.date === day && e.time === hm)
-                ring("Событие", e.text)
+                ring("Event", e.text)
     }
 
     SystemClock {

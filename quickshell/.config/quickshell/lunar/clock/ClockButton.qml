@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services"
 
 // Дата + время одной кнопкой. Если идёт таймер — слева показывает остаток,
 // если звонит будильник/таймер — мигает (клик = заглушить).
@@ -34,7 +35,7 @@ Rectangle {
         }
 
         Text {
-            text: Qt.formatDateTime(b.now, "dd MMM").toUpperCase()
+            text: I18n.shortDate(b.now)
             color: b.lit ? "#444444" : "#888888"
             font.family: "monospace"
             font.pixelSize: 11
