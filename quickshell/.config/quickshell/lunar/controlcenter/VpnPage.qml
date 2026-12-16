@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -34,6 +36,7 @@ Flickable {
     property bool startupRefreshed: false
     property bool serversOpen: true
     property var collapsed: ({})        // profile id -> bool
+    property string armedSubscription: ""
     property var rows: []
     property real rowsHeight: 0
 
@@ -112,6 +115,7 @@ Flickable {
     }
 
     function rebuildRows() {
+        armedSubscription = ""
         const out = []
         let headers = 0
         let nodes = 0
@@ -229,6 +233,23 @@ Flickable {
         })
     }
 
+    function removeSubscription(profileId) {
+        if (busy) return
+        if (armedSubscription !== profileId) {
+            armedSubscription = profileId
+            disarm.restart()
+            return
+        }
+        armedSubscription = ""
+        actionProc.run([bin + "xray-servers", "remove", profileId], "", function(code) {
+            if (code === 0) {
+                if (page.pending?.profile === profileId) page.pending = null
+                page.message = { key: "SUBSCRIPTION REMOVED" }
+                page.reloadServers()
+            }
+        })
+    }
+
     function toggleService() {
         if (busy) return
         const up = serviceState === "active" || serviceState === "activating"
@@ -240,7 +261,10 @@ Flickable {
         })
     }
 
-    onActiveChanged: if (active) { reloadServers(); reloadStatus(); reloadBypass() }
+    onActiveChanged: {
+        if (active) { reloadServers(); reloadStatus(); reloadBypass() }
+        else armedSubscription = ""
+    }
 
     Component.onCompleted: {
         reloadServers()
@@ -401,6 +425,7 @@ Flickable {
     Timer { interval: 3000; repeat: true; running: page.active; onTriggered: page.reloadStatus() }
     Timer { interval: 15000; repeat: true; running: page.active; onTriggered: page.reloadBypass() }
     Timer { id: settle; interval: 900; onTriggered: { page.reloadServers(); page.reloadStatus() } }
+    Timer { id: disarm; interval: 4000; onTriggered: page.armedSubscription = "" }
     Timer {
         interval: 180000
         running: page.busy
@@ -573,11 +598,21 @@ Flickable {
                                 font.family: "monospace"
                                 font.pixelSize: 9
                             }
+                            Btn {
+                                id: removeSub
+                                visible: rowItem.modelData.sub === "subscription"
+                                Layout.preferredHeight: 24
+                                enabled: !page.busy
+                                active: page.armedSubscription === rowItem.modelData.profile
+                                label: I18n.t(active ? "CONFIRM" : "REMOVE SUB")
+                                onClicked: page.removeSubscription(rowItem.modelData.profile)
+                            }
                         }
 
                         MouseArea {
                             visible: rowItem.modelData.kind === "header"
                             anchors.fill: parent
+                            anchors.rightMargin: removeSub.visible ? removeSub.width : 0
                             cursorShape: Qt.PointingHandCursor
                             onClicked: page.toggleProfile(rowItem.modelData.profile)
                         }
