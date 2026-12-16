@@ -24,6 +24,7 @@ ShellRoot {
     IpcHandler {
         target: "lunar"
         function toggleControlCenter(): void { shell.togglePopup(Bar.Center) }
+        function toggleClipboard(): void { shell.togglePopup(Bar.Clipboard) }
         function toggleMonitor(): void { shell.togglePopup(Bar.Monitor) }
         function hold(): void { shell.hold = true }
         function release(): void { shell.hold = false }

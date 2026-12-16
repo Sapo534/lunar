@@ -41,6 +41,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: r.title
+                textFormat: Text.PlainText
                 color: Theme.text
                 font.family: "monospace"
                 font.pixelSize: 11

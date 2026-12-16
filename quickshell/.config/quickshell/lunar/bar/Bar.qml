@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import "../clock"
+import "../components"
 import "../controlcenter"
 import "../monitor"
 import "../player"
@@ -15,7 +16,7 @@ import "../services"
 PanelWindow {
     id: bar
 
-    enum Popup { Closed, Center, Volume, Monitor, Player, Clock }
+    enum Popup { Closed, Center, Volume, Monitor, Player, Clock, Clipboard }
 
     property int popup: Bar.Closed
     property bool hold: false
@@ -77,6 +78,13 @@ PanelWindow {
         barWindow: bar
         open: bar.popup === Bar.Center
         onRequestClose: bar.closeRequested(Bar.Center)
+    }
+
+    ClipboardPopup {
+        barWindow: bar
+        centerX: barRow.x + clipboardButton.x + clipboardButton.width / 2
+        open: bar.popup === Bar.Clipboard
+        onRequestClose: bar.closeRequested(Bar.Clipboard)
     }
 
     VolumePopup {
@@ -300,6 +308,18 @@ PanelWindow {
                 Layout.alignment: Qt.AlignVCenter
                 open: monitor.open
                 onClicked: bar.toggleRequested(Bar.Monitor)
+            }
+            IconButton {
+                id: clipboardButton
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 32
+                implicitHeight: 26
+                glyph: "clipboard"
+                icon.width: 17
+                icon.height: 17
+                text: I18n.t("Clipboard history") + " (Super+Shift+V)"
+                active: bar.popup === Bar.Clipboard
+                onClicked: bar.toggleRequested(Bar.Clipboard)
             }
             // Click = mixer, wheel = output volume, middle = mute output.
             Rectangle {
