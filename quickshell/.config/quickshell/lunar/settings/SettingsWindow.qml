@@ -11,9 +11,9 @@ Window {
     readonly property bool narrow: width < 780
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
-        { title: "Appearance", icon: "◐", hint: "Choose a theme for the Lunar interface." },
-        { title: "Palette", icon: "◈", hint: "Editing a color activates the custom theme." },
-        { title: "Language", icon: "Aa", hint: "Choose the language for Lunar and Lunar Settings." }
+        { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
+        { title: "Palette", icon: "palette", hint: "Editing a color activates the custom theme." },
+        { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." }
     ]
     property int page: 0
     title: "Lunar Settings"
@@ -87,14 +87,33 @@ Window {
                 }
                 Repeater {
                     model: window.pages
-                    delegate: ActionButton {
+                    delegate: Controls.ItemDelegate {
+                        id: tab
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
-                        navigation: true
-                        text: modelData.icon + "   " + I18n.t(modelData.title)
+                        implicitHeight: 42
+                        verticalPadding: 8
+                        spacing: 12
+                        text: I18n.t(modelData.title)
+                        font.family: "monospace"
+                        font.pixelSize: 13
+                        font.bold: checked
+                        palette.text: checked ? Theme.accent : Theme.text
+                        icon.source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
+                        icon.width: 22
+                        icon.height: 22
+                        icon.color: palette.text
                         checked: index === window.page
                         onClicked: window.page = index
+                        hoverEnabled: true
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: Rectangle {
+                            radius: 7
+                            color: tab.down || tab.hovered ? Theme.hover : tab.checked ? Theme.control : "transparent"
+                            border.width: tab.visualFocus || tab.checked ? 1 : 0
+                            border.color: Theme.accent
+                        }
                     }
                 }
                 Item { Layout.fillHeight: true }
