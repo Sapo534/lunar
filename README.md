@@ -8,7 +8,7 @@ On an up-to-date Arch Linux system with Git and sudo, run as your desktop
 user. Keep the checkout in place: GNU Stow links to it.
 
 ```sh
-git clone https://github.com/Sapo534/Lunar.git ~/Lunar
+git clone https://github.com/Sapo534/lunar.git ~/Lunar
 cd ~/Lunar
 ./install.sh --dry-run
 ./install.sh --yes
