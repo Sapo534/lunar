@@ -1,0 +1,241 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic as Controls
+import "../services"
+
+Window {
+    id: window
+    required property bool previewConnected
+    readonly property bool narrow: width < 780
+    readonly property int margin: narrow ? 16 : 32
+    readonly property var pages: [
+        { title: "Appearance", icon: "◐", hint: "Choose a theme for the Lunar interface." },
+        { title: "Palette", icon: "◈", hint: "Editing a color activates the custom theme." },
+        { title: "Language", icon: "Aa", hint: "Choose the language for Lunar and Lunar Settings." }
+    ]
+    property int page: 0
+    title: "Lunar Settings"
+    visible: true
+    color: Theme.background
+    width: Math.min(1080, Screen.desktopAvailableWidth * 0.9)
+    height: Math.min(720, Screen.desktopAvailableHeight * 0.9)
+    minimumWidth: 360
+    minimumHeight: 340
+    onClosing: event => {
+        event.accepted = !Preferences.pending
+        if (event.accepted) Qt.quit()
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Save]
+        enabled: Preferences.writable && !!Preferences.draft
+        onActivated: Preferences.apply()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: !!Preferences.draft && !Preferences.pending
+        onActivated: Preferences.cancel()
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            visible: !window.narrow
+            Layout.preferredWidth: 220
+            Layout.fillHeight: true
+            color: Theme.surface
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 6
+                RowLayout {
+                    Layout.topMargin: 14
+                    Layout.bottomMargin: 28
+                    Layout.leftMargin: 10
+                    spacing: 12
+                    Rectangle {
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        radius: 15
+                        color: Theme.accent
+                        Rectangle { x: 9; y: -2; width: 25; height: 25; radius: 13; color: Theme.surface }
+                    }
+                    Column {
+                        spacing: 3
+                        Text {
+                            text: "LUNAR"
+                            font.family: "monospace"
+                            font.pixelSize: 18
+                            font.bold: true
+                            font.letterSpacing: 3
+                            color: Theme.text
+                        }
+                        Text {
+                            text: I18n.t("Settings").toUpperCase()
+                            font.family: "monospace"
+                            font.pixelSize: 10
+                            font.letterSpacing: 1.4
+                            color: Theme.muted
+                        }
+                    }
+                }
+                Repeater {
+                    model: window.pages
+                    delegate: ActionButton {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        navigation: true
+                        text: modelData.icon + "   " + I18n.t(modelData.title)
+                        checked: index === window.page
+                        onClicked: window.page = index
+                    }
+                }
+                Item { Layout.fillHeight: true }
+                Text {
+                    Layout.leftMargin: 12
+                    text: "Lunar Settings  /  0.1"
+                    color: Theme.muted
+                    font.family: "monospace"
+                    font.pixelSize: 11
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            RowLayout {
+                visible: window.narrow
+                Layout.topMargin: 12
+                Layout.leftMargin: window.margin
+                Layout.rightMargin: window.margin
+                Repeater {
+                    model: window.pages
+                    delegate: ActionButton {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        text: I18n.t(modelData.title)
+                        checked: index === window.page
+                        onClicked: window.page = index
+                    }
+                }
+            }
+
+            Flickable {
+                id: scroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: body.implicitHeight + window.margin * 2
+                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                Connections {
+                    target: window
+                    function onPageChanged() { scroll.contentY = 0 }
+                }
+
+                ColumnLayout {
+                    id: body
+                    y: window.margin
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(820, scroll.width - window.margin * 2)
+                    spacing: 12
+
+                    Text {
+                        text: I18n.t(window.pages[window.page].title)
+                        color: Theme.text
+                        font.family: "monospace"
+                        font.pixelSize: 23
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 12
+                        text: I18n.t(window.pages[window.page].hint)
+                        wrapMode: Text.Wrap
+                        color: Theme.secondary
+                        font.family: "monospace"
+                        font.pixelSize: 13
+                    }
+                    AppearancePage {
+                        visible: window.page === 0
+                        Layout.fillWidth: true
+                        onEditPalette: window.page = 1
+                    }
+                    PaletteEditor {
+                        visible: window.page === 1
+                        Layout.fillWidth: true
+                        enabled: Preferences.writable
+                    }
+                    ColumnLayout {
+                        visible: window.page === 2
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Repeater {
+                            model: [{ code: "", name: I18n.t("System default") }].concat(I18n.languages)
+                            delegate: ActionButton {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                enabled: Preferences.writable
+                                checked: Preferences.language === modelData.code
+                                text: (checked ? "✓  " : "") + modelData.name
+                                onClicked: I18n.select(modelData.code)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.margins: 16
+                Layout.leftMargin: window.margin
+                Layout.rightMargin: window.margin
+                columns: window.narrow ? 2 : 3
+                columnSpacing: 10
+                rowSpacing: 12
+                Text {
+                    Layout.fillWidth: true
+                    Layout.columnSpan: window.narrow ? 2 : 1
+                    wrapMode: Text.Wrap
+                    text: Preferences.error ? I18n.t(Preferences.error)
+                        : Preferences.conflict ? I18n.t("Settings changed elsewhere. Cancel to reload.")
+                        : Preferences.pending ? I18n.t("Saving…")
+                        : Preferences.draft ? I18n.t(window.previewConnected ? "Live preview" : "Local preview")
+                        : I18n.t("No unsaved changes")
+                    color: Preferences.error || Preferences.conflict ? Theme.error
+                         : Preferences.draft ? Theme.accent : Theme.muted
+                    font.family: "monospace"
+                    font.pixelSize: 12
+                }
+                ActionButton {
+                    Layout.fillWidth: window.narrow
+                    enabled: !!Preferences.draft && !Preferences.pending
+                    text: I18n.t("Cancel")
+                    onClicked: Preferences.cancel()
+                }
+                ActionButton {
+                    Layout.fillWidth: window.narrow
+                    primary: true
+                    enabled: !!Preferences.draft && Preferences.writable
+                    text: I18n.t("Apply")
+                    onClicked: Preferences.apply()
+                }
+            }
+        }
+    }
+}

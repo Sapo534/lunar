@@ -22,7 +22,8 @@ Singleton {
         text: "#f0efff", muted: "#abaac9", accent: "#b6a2ff",
         success: "#81d8bb", warning: "#edc183", error: "#ff899c"
     })
-    property var user: userDefaults
+    property var legacy: userDefaults
+    readonly property var user: Preferences.palette ? normalize(Preferences.palette) : legacy
     readonly property string mode: ["light", "user"].includes(Preferences.theme) ? Preferences.theme : "dark"
     readonly property var colors: mode === "user" ? user : mode === "light" ? light : dark
 
@@ -56,45 +57,34 @@ Singleton {
         return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)
     }
 
+    function normalize(data) {
+        const next = Object.assign({}, userDefaults)
+        for (const role of Object.keys(next))
+            if (valid(data?.[role])) next[role] = data[role].toLowerCase()
+        return next
+    }
+
     function setColor(role, hex) {
         if (!Object.keys(userDefaults).includes(role) || !valid(hex)) return
         const next = Object.assign({}, user)
         next[role] = hex.toLowerCase()
-        user = next
-        save.restart()
+        Preferences.change({ theme: "user", palette: next })
     }
 
     function reset() {
-        user = userDefaults
-        save.restart()
-    }
-
-    // Apply edits immediately, coalesce writes while dragging a slider.
-    Timer {
-        id: save
-        interval: 180
-        onTriggered: file.setText(JSON.stringify(root.user, null, 2) + "\n")
+        Preferences.change({ theme: "user", palette: userDefaults })
     }
 
     FileView {
-        id: file
-        path: Preferences.ready ? Preferences.dir + "/theme.json" : ""
+        // Read pre-Settings palettes without rewriting or deleting the original.
+        path: Preferences.directoryReady ? Preferences.dir + "/theme.json" : ""
         printErrors: false
         watchChanges: true
-        onFileChanged: if (!save.running) reload()
-        onLoadFailed: error => {
-            if (error === FileViewError.FileNotFound && path && !save.running)
-                root.reset()
-        }
+        onFileChanged: reload()
+        onLoadFailed: root.legacy = root.userDefaults
         onLoaded: {
-            if (save.running) return
             try {
-                const data = JSON.parse(text())
-                const next = Object.assign({}, root.userDefaults)
-                for (const role of Object.keys(next)) {
-                    if (root.valid(data[role])) next[role] = data[role].toLowerCase()
-                }
-                root.user = next
+                root.legacy = root.normalize(JSON.parse(text()))
             } catch (error) {
                 console.warn("theme.json:", error)
             }

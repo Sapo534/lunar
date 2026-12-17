@@ -4,3 +4,4 @@ singleton Theme 1.0 Theme.qml
 singleton SysStats 1.0 SysStats.qml
 singleton MonCfg 1.0 MonCfg.qml
 ClockService 1.0 ClockService.qml
+PreviewServer 1.0 PreviewServer.qml

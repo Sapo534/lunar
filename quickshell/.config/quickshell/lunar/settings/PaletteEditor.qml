@@ -14,12 +14,16 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        SettingsHeading {
+        Text {
             Layout.fillWidth: true
             text: I18n.t("CUSTOM PALETTE")
+            color: Theme.muted
+            font.family: "monospace"
+            font.pixelSize: 12
+            elide: Text.ElideRight
         }
-        Btn {
-            label: I18n.t("Reset palette")
+        ActionButton {
+            text: I18n.t("Reset palette")
             onClicked: {
                 editor.forceActiveFocus()
                 Theme.reset()
@@ -29,9 +33,9 @@ ColumnLayout {
 
     GridLayout {
         Layout.fillWidth: true
-        columns: 2
-        columnSpacing: 8
-        rowSpacing: 5
+        columns: editor.width < 470 ? 1 : 2
+        columnSpacing: 10
+        rowSpacing: 10
 
         Repeater {
             model: [
@@ -41,53 +45,45 @@ ColumnLayout {
                 { key: "accent", label: "Accent" }, { key: "success", label: "Success" },
                 { key: "warning", label: "Warning" }, { key: "error", label: "Error" }
             ]
-            delegate: Rectangle {
+            delegate: ActionButton {
                 id: swatch
                 required property var modelData
                 readonly property string hex: Theme.user[modelData.key]
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: 32
-                radius: 5
-                color: mouse.containsMouse ? Theme.hover : Theme.surface
-                border.color: editor.role === modelData.key ? Theme.accent : Theme.border
+                implicitHeight: 44
+                checked: editor.role === modelData.key
+                text: I18n.t(modelData.label)
+                onClicked: {
+                    editor.forceActiveFocus()
+                    editor.role = modelData.key
+                }
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 8
+                contentItem: RowLayout {
+                    spacing: 10
                     Rectangle {
-                        implicitWidth: 16
-                        implicitHeight: 16
+                        Layout.leftMargin: 12
+                        implicitWidth: 23
+                        implicitHeight: 23
                         radius: 4
                         color: swatch.hex
                         border.color: Qt.alpha(Theme.text, 0.18)
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: I18n.t(swatch.modelData.label)
+                        text: swatch.text
                         color: Theme.text
                         font.family: "monospace"
-                        font.pixelSize: 10
+                        font.pixelSize: 13
                         elide: Text.ElideRight
                     }
                     Text {
-                        visible: swatch.width > 200
+                        Layout.rightMargin: 12
+                        visible: swatch.width > 275
                         text: swatch.hex.toUpperCase()
                         color: Theme.muted
                         font.family: "monospace"
-                        font.pixelSize: 10
-                    }
-                }
-
-                MouseArea {
-                    id: mouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        editor.forceActiveFocus()
-                        editor.role = swatch.modelData.key
+                        font.pixelSize: 12
                     }
                 }
             }
@@ -110,8 +106,8 @@ ColumnLayout {
                     border.color: Theme.border
                 }
                 Rectangle {
-                    implicitWidth: 88
-                    implicitHeight: 28
+                    implicitWidth: 108
+                    implicitHeight: 36
                     radius: 5
                     color: Theme.control
                     border.color: !hexInput.valid ? Theme.error : hexInput.activeFocus ? Theme.accent : Theme.border
@@ -129,7 +125,7 @@ ColumnLayout {
                         selectionColor: Theme.accent
                         selectedTextColor: Theme.accentText
                         font.family: "monospace"
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         Accessible.name: "HEX"
                         onTextEdited: if (valid) Theme.setColor(editor.role, normalized)
                         onAccepted: if (valid) editor.forceActiveFocus()
@@ -161,7 +157,7 @@ ColumnLayout {
                             text: channel.modelData
                             color: Theme.secondary
                             font.family: "monospace"
-                            font.pixelSize: 11
+                            font.pixelSize: 13
                         }
                         Sld {
                             id: slider
@@ -177,12 +173,12 @@ ColumnLayout {
                             }
                         }
                         Text {
-                            Layout.preferredWidth: 24
+                            Layout.preferredWidth: 32
                             horizontalAlignment: Text.AlignRight
                             text: Math.round(slider.value)
                             color: Theme.text
                             font.family: "monospace"
-                            font.pixelSize: 11
+                            font.pixelSize: 13
                         }
                     }
                 }

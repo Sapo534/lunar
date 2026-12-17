@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lunar Settings
+Name[ru]=Настройки Lunar
+Comment=Customize the Lunar desktop
+Comment[ru]=Настроить оформление рабочего стола Lunar
+Exec=lunar-settings
+Icon=preferences-desktop-theme
+Categories=Settings;DesktopSettings;
+Terminal=false

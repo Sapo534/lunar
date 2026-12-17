@@ -16,7 +16,8 @@ AbstractButton {
     hoverEnabled: true
     Accessible.name: title
     Accessible.checked: current
-    onClicked: Preferences.theme = mode
+    enabled: Preferences.writable
+    onClicked: Preferences.change({ theme: mode })
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
@@ -68,7 +69,7 @@ AbstractButton {
             text: (tile.current ? "✓  " : "") + tile.title
             color: Theme.text
             font.family: "monospace"
-            font.pixelSize: 11
+            font.pixelSize: Preferences.editor ? 13 : 11
         }
     }
 }

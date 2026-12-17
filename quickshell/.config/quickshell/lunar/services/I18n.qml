@@ -21,7 +21,7 @@ Singleton {
     }
 
     function select(code) {
-        if (supported(code)) Preferences.language = code
+        if (supported(code) || code === "") Preferences.change({ language: code })
     }
 
     // English source strings double as the fallback for untranslated messages.

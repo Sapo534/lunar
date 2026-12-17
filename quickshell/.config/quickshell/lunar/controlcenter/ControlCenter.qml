@@ -139,7 +139,13 @@ BarPopup {
                 NetworkPage { id: network; active: cc.open && StackLayout.isCurrentItem }
                 BluetoothPage { id: bluetooth }
                 VpnPage { id: vpn; active: cc.open && StackLayout.isCurrentItem }
-                SettingsPage { id: settings }
+                SettingsPage {
+                    id: settings
+                    onOpenSettings: {
+                        cc.requestClose()
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/lunar-settings"])
+                    }
+                }
                 PowerPage { id: power; active: cc.open && StackLayout.isCurrentItem }
             }
 

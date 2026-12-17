@@ -5,6 +5,7 @@ import "../services"
 
 Flickable {
     id: page
+    signal openSettings()
     clip: true
     contentWidth: width
     contentHeight: column.implicitHeight
@@ -26,10 +27,13 @@ Flickable {
             ThemeTile { mode: "user"; title: I18n.t("Custom"); preview: Theme.user }
         }
 
-        PaletteEditor {
+        Text {
             Layout.fillWidth: true
-            Layout.topMargin: 8
-            visible: Theme.mode === "user"
+            visible: !!Preferences.draft || !!Preferences.error
+            text: Preferences.error ? I18n.t(Preferences.error) : I18n.t("Preview in Lunar Settings")
+            color: Preferences.error ? Theme.error : Theme.muted
+            font.family: "monospace"
+            font.pixelSize: 11
         }
 
         SettingsHeading { Layout.topMargin: 12; text: I18n.t("INTERFACE LANGUAGE") }
@@ -41,9 +45,17 @@ Flickable {
                 Layout.fillWidth: true
                 title: modelData.name
                 highlighted: I18n.language === modelData.code
+                enabled: Preferences.writable
                 trailing: highlighted ? "✓" : ""
                 onClicked: I18n.select(modelData.code)
             }
+        }
+
+        Btn {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            label: I18n.t("Open Lunar Settings") + "  ↗"
+            onClicked: page.openSettings()
         }
     }
 }

@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/lunar/settings.qml"
+qs -p "$config" ipc call settings show >/dev/null 2>&1 || exec qs -n -p "$config"

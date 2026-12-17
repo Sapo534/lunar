@@ -12,6 +12,7 @@ ShellRoot {
 
     // Таймер/будильники/планировщик: один на все мониторы
     ClockService { id: clockSvc }
+    PreviewServer {}
 
     // One active popup and one GPU sampling decision across all screens.
     Binding { target: SysStats; property: "pageActive"; value: shell.popup === Bar.Monitor }
