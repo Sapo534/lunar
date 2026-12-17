@@ -1,4 +1,4 @@
-# Working on y2k77-dots
+# Working on Lunar
 
 These are live Arch Linux / Hyprland dotfiles, deployed with GNU Stow. Read
 [the Lunar Settings design](docs/lunar-settings.md) and

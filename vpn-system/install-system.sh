@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the root-owned split-tunnel helpers and wires xray.service to the
-# Lunar VPN config. Run with sudo: sudo ~/y2k77-dots/vpn-system/install-system.sh
+# Lunar VPN config. Run with sudo: sudo ~/Lunar/vpn-system/install-system.sh
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,4 +1,4 @@
-# 🌌 y2k77-dots
+# 🌌 Lunar
 
 My personal Hyprland dotfiles for Arch Linux (not Void, there is no Hyprland xD).
 
@@ -8,8 +8,8 @@ On an up-to-date Arch Linux system with Git and sudo, run as your desktop
 user. Keep the checkout in place: GNU Stow links to it.
 
 ```sh
-git clone https://github.com/Sapo534/y2k77-dots.git ~/y2k77-dots
-cd ~/y2k77-dots
+git clone https://github.com/Sapo534/Lunar.git ~/Lunar
+cd ~/Lunar
 ./install.sh --dry-run
 ./install.sh --yes
 ```
