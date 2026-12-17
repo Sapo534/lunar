@@ -1,6 +1,44 @@
 # 🌌 y2k77-dots
 
 My personal Hyprland dotfiles for Arch Linux (not Void, there is no Hyprland xD).
+
+## Installation
+
+On an up-to-date Arch Linux system with Git and sudo, run as your desktop
+user. Keep the checkout in place: GNU Stow links to it.
+
+```sh
+git clone https://github.com/Sapo534/y2k77-dots.git ~/y2k77-dots
+cd ~/y2k77-dots
+./install.sh --dry-run
+./install.sh --yes
+```
+
+The installer checks installed packages and providers with `pacman -T`, installs
+only missing dependencies with `sudo pacman -S --needed`, then links the packages
+in [`.packages`](.packages). Omit `--yes` to confirm the pacman transaction.
+Start a new Hyprland session after installation. The installer does not switch
+network managers or enable system services.
+
+```sh
+./install.sh quickshell         # Install just the Lunar shell and settings
+./install.sh --no-deps          # Stow only, with dependencies already installed
+./uninstall.sh --dry-run        # Preview removal
+./uninstall.sh                  # Unlink all packages, or pass package names
+```
+
+After pulling updates, rerun `./install.sh` with the same selections. Conflicts
+are moved to a unique directory under `~/.dotfiles-backup/`, preserving their
+relative paths. The installer prints the directory if a backup was needed.
+Uninstall leaves packages, backups and personal data in place. To restore a
+previous configuration, unlink the corresponding package and move its files
+back from that backup. Store personal hardware rules in
+`~/.config/lunar/hardware.lua`, outside the checkout.
+
+**Optional integrations:** `hypremoji` (Super+Period) is available from the
+AUR. The `vpn` package links user tools only. Xray and its privileged service
+setup via `sudo ./vpn-system/install-system.sh` are separate.
+
 ## 📸 Screenshots
 
 

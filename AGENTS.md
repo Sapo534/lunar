@@ -18,8 +18,9 @@ necessarily implemented. Check the actual files and installed APIs first.
 - `kitty/`, `wofi/`, `dunst/`: application configurations. `wallpapers/`
   contains source artwork. `vpn/` and `vpn-system/` have separate ownership
   and privileges; they are not part of the appearance editor.
-- `.packages`, `install.sh`, `adopt.sh`, `uninstall.sh`: existing Stow tooling.
-  The future automatic setup workflow is a separate task.
+- `.packages` lists the allowed Stow packages. `install.sh` maps them to Arch
+  dependencies and handles backups and deployment. `uninstall.sh` shares its
+  unlink logic. `adopt.sh` moves existing files into the checkout.
 
 ## Rules
 
@@ -51,6 +52,11 @@ luac -p hypr/.config/hypr/hyprland.lua hypr/.config/hypr/config/*.lua
 Hyprland --verify-config -c "$PWD/hypr/.config/hypr/hyprland.lua"
 desktop-file-validate quickshell/.local/share/applications/lunar-settings.desktop
 ```
+
+For installer changes run `bash -n install.sh`, `bash -n uninstall.sh` and
+`pytest -q tests/test_installer.py` as a regular user with GNU Stow installed.
+The tests isolate `HOME` and replace sudo. Use `./install.sh --dry-run` for
+an actual dependency check without deploying anything.
 
 Use Qt **6** `qmllint` (on Arch, `/usr/lib/qt6/bin/qmllint`) on edited QML.
 Test both processes with temporary `HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`

@@ -15,9 +15,9 @@ See [architecture and acceptance checks](lunar-settings.md).
 - [x] Keep quick controls in Control Center and link to the full editor.
 - [x] Exercise the two-process workflow and compatibility with existing preferences.
 
-## Follow-up — automatic installation
+## Automatic installation
 
-- [ ] Design an idempotent installer around the existing Stow packages.
+- [x] Implement an idempotent installer around the existing Stow packages.
       Detect dependencies, back up conflicts, preserve personal settings and
       support a dry run. Test clean installs, upgrades and removal separately.
 

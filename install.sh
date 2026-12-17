@@ -1,105 +1,211 @@
 #!/usr/bin/env bash
-# bootstrap.sh — разворачивает dotfiles через GNU Stow
 set -euo pipefail
 
-DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+dry_run=false
+deps=true
+remove=false
+pacman_flags=()
+targets=()
 
-# какие пакеты разворачивать — по умолчанию все папки репозитория,
-# кроме служебных (.git и т.п.). Можно переопределить через .packages
-# (по одному имени пакета на строку) или явно передать аргументами.
-discover_packages() {
-  if [[ -f "$DOTFILES_DIR/.packages" ]]; then
-    grep -v '^\s*#' "$DOTFILES_DIR/.packages" | grep -v '^\s*$'
-    return
-  fi
-  find "$DOTFILES_DIR" -maxdepth 1 -mindepth 1 -type d ! -name '.*' -printf '%f\n' | sort
+log() { printf '[lunar] %s\n' "$*"; }
+die() { log "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'EOF'
+Usage: ./install.sh [options] [package ...]
+       ./uninstall.sh [--dry-run] [package ...]
+
+Install missing Arch dependencies and link the selected Stow packages into HOME.
+Without package names, use all packages in .packages.
+
+  -n, --dry-run    Show dependencies, backups and links without changing anything
+  -y, --yes        Skip pacman's confirmation prompt
+      --no-deps    Only link files; GNU Stow must already be installed
+      --uninstall  Remove managed links only
+  -h, --help       Show this help
+EOF
 }
-mapfile -t PACKAGES < <(discover_packages)
 
-log() { printf '\033[1;35m[dotfiles]\033[0m %s\n' "$1"; }
+for arg in "$@"; do
+  case "$arg" in
+    -n|--dry-run) dry_run=true ;;
+    -y|--yes) pacman_flags+=(--noconfirm) ;;
+    --no-deps) deps=false ;;
+    --uninstall) remove=true ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "Unknown option: $arg (see --help)" ;;
+    *) targets+=("$arg") ;;
+  esac
+done
 
-ensure_stow() {
-  if command -v stow &>/dev/null; then
+[[ ${HOME:-} == /* && -d $HOME && $HOME != / ]] || die "Expected an existing absolute HOME directory."
+if (( EUID == 0 )) && ! "$dry_run"; then
+  die "Run as the desktop user, without sudo. Only pacman needs sudo."
+fi
+
+mapfile -t packages < <(awk 'NF && $1 !~ /^#/ {print $1}' "$root/.packages")
+(( ${#packages[@]} )) || die "Missing or empty .packages manifest."
+(( ${#targets[@]} )) || targets=("${packages[@]}")
+declare -A selected=()
+for pkg in "${targets[@]}"; do
+  [[ $pkg =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && " ${packages[*]} " == *" $pkg "* ]] ||
+    die "Unknown package: $pkg. Available: ${packages[*]}"
+  [[ -d $root/$pkg && ! -L $root/$pkg ]] || die "Missing package directory: $pkg"
+  selected[$pkg]=1
+done
+
+# Keep manifest order and avoid passing duplicate package names to Stow.
+targets=()
+dependencies=(stow)
+for pkg in "${packages[@]}"; do
+  [[ ${selected[$pkg]:-} ]] || continue
+  targets+=("$pkg")
+  case "$pkg" in
+    btop|dunst|wofi) dependencies+=("$pkg") ;;
+    fastfetch) dependencies+=(fastfetch ttf-jetbrains-mono-nerd) ;;
+    kitty) dependencies+=(kitty fish ttf-jetbrains-mono-nerd) ;;
+    hypr)
+      dependencies+=(hyprland hyprpaper hyprpolkitagent quickshell dunst kitty thunar wofi
+                     grim slurp satty wl-clipboard cliphist playerctl brightnessctl wireplumber)
+      ;;
+    quickshell)
+      dependencies+=(quickshell qt6-svg pipewire-audio wireplumber libnotify sound-theme-freedesktop
+                     brightnessctl upower networkmanager nm-connection-editor bluez
+                     wl-clipboard cliphist noto-fonts-emoji ttf-jetbrains-mono-nerd)
+      ;;
+    vpn) dependencies+=(python curl wl-clipboard) ;;
+  esac
+done
+
+install_dependencies() {
+  local missing status=0
+  local -a required
+  mapfile -t required < <(printf '%s\n' "${dependencies[@]}" | sort -u)
+  if ! command -v pacman >/dev/null; then
+    log "Arch dependencies: ${required[*]}"
+    "$dry_run" && return 0
+    die "pacman not found. Install dependencies manually, then use --no-deps."
+  fi
+
+  # Deptest also recognizes providers such as quickshell-git.
+  missing=$(pacman -T "${required[@]}") || status=$?
+  if (( status == 0 )); then
+    log "All dependencies satisfied."
     return
   fi
-  log "stow не найден, ставлю через pacman..."
-  if command -v pacman &>/dev/null; then
-    sudo pacman -S --needed --noconfirm stow
+  [[ $status == 127 && -n $missing ]] || die "pacman dependency check failed."
+  mapfile -t required <<< "$missing"
+  log "Missing Arch packages: ${required[*]}"
+  if ! "$dry_run"; then
+    command -v sudo >/dev/null || die "Install sudo or install the missing packages manually."
+    sudo pacman -S --needed "${pacman_flags[@]}" "${required[@]}"
+  fi
+}
+
+run_stow() {
+  local action=$1 pkg
+  local -a flags=(--dir="$root" --target="$HOME" --no-folding --ignore='(__pycache__|.*\.pyc|\.directory)$')
+  if "$dry_run"; then flags+=(--simulate); fi
+  # Stow 2.4 cannot unstow several packages in one pass when an older install
+  # folded a shared parent into one of those packages.
+  if [[ -L $HOME/.config || -L $HOME/.local || -L $HOME/.local/bin ]]; then
+    for pkg in "${targets[@]}"; do
+      stow "${flags[@]}" "$action" "$pkg"
+    done
   else
-    echo "Не Arch и не нашла pacman — поставь stow сама (apt/dnf/brew install stow)." >&2
-    exit 1
+    stow "${flags[@]}" "$action" "${targets[@]}"
   fi
 }
 
-backup_conflicts() {
-  local pkg="$1"
-  # для каждого файла в пакете смотрим, есть ли уже такой же путь в $HOME.
-  # ВАЖНО: сравниваем через readlink -f (реальный физический путь), а не
-  # только "является ли ПОСЛЕДНИЙ компонент симлинком" — если родительская
-  # папка (например ~/.config/btop) уже симлинк на репозиторий, то файл
-  # внутри неё физически и есть файл в репозитории; наивная проверка -L
-  # на конечный файл этого не видит и уводит его в бэкап, вынося из репы.
+if "$dry_run"; then log "Dry run: no packages or files will be changed."; fi
+if "$remove"; then
+  command -v stow >/dev/null || die "GNU Stow is required to uninstall."
+  log "Unlink: ${targets[*]}"
+  run_stow --delete
+  exit 0
+fi
+
+declare -A conflicts=()
+plan_package() {
+  local pkg=$1 src rel target parent
+  local -A skipped=()
   while IFS= read -r -d '' src; do
-    local rel="${src#"$DOTFILES_DIR"/"$pkg"/}"
-    local target="$HOME/$rel"
-
-    if [[ ! -e "$target" && ! -L "$target" ]]; then
-      continue # цели нет вообще — конфликтовать не с чем
+    rel=${src#"$root/$pkg/"}
+    target="$HOME/$rel"
+    parent=${rel%/*}
+    [[ $rel != */.config ]] || die "Nested .config in $pkg: $rel"
+    if [[ $parent != "$rel" && ${skipped[$parent]:-} ]]; then
+      skipped[$rel]=1
+      continue
     fi
-
-    local real_target real_src
-    real_target="$(readlink -f "$target" 2>/dev/null || true)"
-    real_src="$(readlink -f "$src")"
-    if [[ -n "$real_target" && "$real_target" == "$real_src" ]]; then
-      continue # уже верно слинковано (напрямую или через родителя) — не трогаем
+    [[ -e $target || -L $target ]] || continue
+    # An earlier Stow installation may link an entire directory. Never
+    # traverse it for backups. Stow does not own absolute symlinks.
+    if [[ $target -ef $src && -L $target && $(readlink -- "$target") != /* ]]; then
+      skipped[$rel]=1
+      continue
     fi
-
-    mkdir -p "$BACKUP_DIR/$(dirname "$rel")"
-    log "бэкаплю существующий $target -> $BACKUP_DIR/$rel"
-    mv "$target" "$BACKUP_DIR/$rel"
-  done < <(find "$DOTFILES_DIR/$pkg" -type f -print0)
+    if [[ -d $src && ! -L $src ]]; then
+      if [[ -d $target && ! -L $target ]]; then continue; fi
+      if [[ -L $target && $(readlink -- "$target") != /* && $(realpath -m -- "$target") == "$root/"*"/$rel" ]]; then
+        # Stow owns this shared parent. Never move files out of the checkout.
+        skipped[$rel]=1
+        continue
+      fi
+      case "$rel" in
+        .config|.local|.local/bin|.local/share|.local/lib|.local/share/applications)
+          die "Cannot replace shared directory $target. Resolve it before installing." ;;
+      esac
+      # Back up a foreign directory link itself, never files behind it.
+      skipped[$rel]=1
+    fi
+    conflicts[$rel]=1
+  done < <(find "$root/$pkg" -mindepth 1 \
+    \( -name __pycache__ -o -name '*.pyc' -o -name .directory \) -prune -o -print0)
 }
 
-check_no_nested_config() {
-  # ловит кривую структуру вида pkg/.config/pkg/.config/... до того,
-  # как она разлетится симлинками по всему $HOME
-  local pkg="$1"
-  local bad
-  bad=$(find "$DOTFILES_DIR/$pkg" -mindepth 2 -type d -name '.config' 2>/dev/null || true)
-  if [[ -n "$bad" ]]; then
-    echo "!! Пакет '$pkg' содержит вложенную .config внутри себя — похоже на повреждённую структуру:" >&2
-    echo "$bad" >&2
-    echo "!! Останавливаюсь, чтобы не разложить мусор по \$HOME. Почини вручную и перезапусти." >&2
-    exit 1
+for pkg in "${targets[@]}"; do plan_package "$pkg"; done
+if "$deps"; then install_dependencies; fi
+log "Link into $HOME: ${targets[*]}"
+for rel in "${!conflicts[@]}"; do log "Back up: $HOME/$rel"; done
+if "$dry_run"; then
+  if (( ${#conflicts[@]} == 0 )) && command -v stow >/dev/null; then
+    run_stow --restow
   fi
-}
+  exit 0
+fi
 
-stow_package() {
-  local pkg="$1"
-  if [[ ! -d "$DOTFILES_DIR/$pkg" ]]; then
-    log "пакет '$pkg' не найден, пропускаю"
-    return
-  fi
-  check_no_nested_config "$pkg"
-  backup_conflicts "$pkg"
-  log "линкую $pkg"
-  stow --dir="$DOTFILES_DIR" --target="$HOME" --restow "$pkg"
-}
-
-main() {
-  ensure_stow
-
-  local targets=("${PACKAGES[@]}")
-  if [[ $# -gt 0 ]]; then
-    targets=("$@")
-  fi
-
-  for pkg in "${targets[@]}"; do
-    stow_package "$pkg"
+command -v stow >/dev/null || die "GNU Stow is required to deploy dotfiles."
+restore_conflicts() {
+  local rel
+  for rel in "${!conflicts[@]}"; do
+    if [[ ! -e $HOME/$rel && ! -L $HOME/$rel && ( -e $backup/$rel || -L $backup/$rel ) ]]; then
+      mv -T -- "$backup/$rel" "$HOME/$rel"
+    fi
   done
-
-  log "готово. Если что-то поломалось — бэкап лежит в $BACKUP_DIR"
 }
 
-main "$@"
+if (( ${#conflicts[@]} )); then
+  mkdir -p -- "$HOME/.dotfiles-backup"
+  backup=$(mktemp -d "$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)-XXXXXX")
+  log "Backup directory: $backup"
+  trap restore_conflicts EXIT
+  for rel in "${!conflicts[@]}"; do
+    mkdir -p -- "$(dirname "$backup/$rel")"
+    mv -T -- "$HOME/$rel" "$backup/$rel"
+  done
+fi
+
+run_stow --restow
+trap - EXIT
+log "Installation complete."
+if [[ ${selected[quickshell]:-} ]]; then
+  log "Open Lunar Settings with $HOME/.local/bin/lunar-settings."
+fi
+if [[ ${selected[hypr]:-} ]]; then
+  log "Start a new Hyprland session to use Lunar."
+fi
+if [[ ${selected[vpn]:-} ]]; then
+  log "Optional Xray service setup is separate: vpn-system/install-system.sh"
+fi
