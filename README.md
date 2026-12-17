@@ -16,6 +16,15 @@ My personal Hyprland dotfiles for Arch Linux (not Void, there is no Hyprland xD)
 - Bar, shell: Quickshell (Lunar)
 - System Info: Fastfetch
 
+## Lunar Settings
+
+Open **Control Center → Settings → Open Lunar Settings** or run
+`lunar-settings` after deploying the `quickshell` Stow package. Preview
+themes, edit the palette and change the interface language. Use **Apply**
+to save or **Cancel** to revert.
+
+See the [configuration guide](docs/lunar-settings.md) and [roadmap](docs/TODO.md).
+
 ## 🎨 Theme & Wallpaper
 
 Wallpaper is included in the wallpapers/ directory.
