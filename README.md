@@ -41,9 +41,9 @@ setup via `sudo ./vpn-system/install-system.sh` are separate.
 
 ## 📸 Screenshots
 
+![Hyprland desktop with the Lunar bar and bundled wallpaper](assets/Desktop_Overview.png)
 
-![Desktop Overview](assets/Desktop_Overview.png)
-![Terminal & Fastfetch & Wofi](assets/Terminal_and_Wofi_and_Fastfetch.png)
+![Kitty running Fastfetch alongside the Wofi launcher](assets/Terminal_and_Wofi_and_Fastfetch.png)
 
 ## 🛠️ Details
 - OS: Arch Linux
@@ -60,6 +60,8 @@ Open **Control Center → Settings → Open Lunar Settings** or run
 `lunar-settings` after deploying the `quickshell` Stow package. Preview
 themes, edit the palette and change the interface language. Use **Apply**
 to save or **Cancel** to revert.
+
+![Lunar Settings showing a preview of the custom theme](assets/Lunar_Settings.png)
 
 See the [configuration guide](docs/lunar-settings.md) and [roadmap](docs/TODO.md).
 
