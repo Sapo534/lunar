@@ -155,6 +155,6 @@ ColumnLayout {
         }
     }
     Hint {
-        text: I18n.t("The gallery includes Pictures/Wallpapers. A display assignment overrides the default. Changes take effect next session.")
+        text: I18n.t("The gallery includes Pictures/Wallpapers. A display assignment overrides the default. Apply updates the running wallpaper immediately.")
     }
 }

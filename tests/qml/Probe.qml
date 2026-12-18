@@ -8,13 +8,13 @@ Scope {
     id: probe
     property var editorWindow: null
 
-    function clickButton(item, label) {
+    function button(item, label, click = false) {
         if (item.text === label && item.visible && item.enabled && typeof item.click === "function") {
-            item.click()
+            if (click) item.click()
             return true
         }
         for (const child of item.children)
-            if (clickButton(child, label)) return true
+            if (button(child, label, click)) return true
         return false
     }
 
@@ -39,7 +39,9 @@ Scope {
                 conflict: Preferences.conflict, error: Preferences.error,
                 theme: Theme.mode, accent: Theme.colors.accent, language: I18n.language,
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
-                images: probe.editorWindow?.resources.wallpapers.length
+                images: probe.editorWindow?.resources.wallpapers.length,
+                displaysReady: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Test automatic layout")),
+                confirming: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Keep"))
             })
         }
 
@@ -52,7 +54,7 @@ Scope {
             probe.editorWindow.width = width
             probe.editorWindow.height = 640
         }
-        function click(label: string): bool { return probe.clickButton(probe.editorWindow.contentItem, label) }
+        function click(label: string): bool { return probe.button(probe.editorWindow.contentItem, label, true) }
         function select(label: string, index: int): bool {
             return probe.choose(probe.editorWindow.contentItem, label, index)
         }

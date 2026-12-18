@@ -70,10 +70,76 @@ def test_wallpaper_outputs(config: Path) -> None:
     text = path.read_text()
     assert text.count("wallpaper {") == 2
     assert f"monitor = Test-1\n    path = {ART}\n    fit_mode = contain" in text
-    assert f"path = {image}\n    fit_mode = cover" in text
+    assert f"monitor = *\n    path = {image}\n    fit_mode = cover" in text
     save(config, {"wallpapers": {}})
     assert not path.exists()
     assert image.read_bytes() == ART.read_bytes()
+
+
+def test_live_wallpaper_update(config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    image = config.parent / "Sky at dawn.jpg"
+    shutil.copy(ART, image)
+    socket = tmp_path / "hypr/test/.hyprpaper.sock"
+    socket.parent.mkdir(parents=True)
+    socket.touch()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "hyprctl.log"
+    fake = bin_dir / "hyprctl"
+    fake.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "with Path(os.environ['HYPRCTL_LOG']).open('a') as file:\n"
+        "    file.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if sys.argv[1:] == ['-j', 'monitors']:\n"
+        "    print(json.dumps([{'name': 'Test-1', 'disabled': False}, {'name': 'Test-2', 'disabled': False}]))\n"
+        "elif os.environ.get('HYPRCTL_FAIL'):\n"
+        "    sys.exit(1)\n"
+    )
+    fake.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("HYPRCTL_LOG", str(log))
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")
+
+    def calls() -> list[list[str]]:
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    save(config, {"wallpapers": {"": {"path": str(image), "fit": "cover"},
+                                 "Test-1": {"path": str(ART), "fit": "contain"}}})
+    assert calls() == [
+        ["-j", "monitors"],
+        ["hyprpaper", "wallpaper", f"Test-1,{ART},contain"],
+        ["hyprpaper", "wallpaper", f"Test-2,{image},cover"],
+        ["hyprpaper", "wallpaper", f",{image},cover"],
+    ]
+    log.write_text("")
+    save(config, {"wallpapers": {"": {"path": str(image), "fit": "cover"}}})
+    assert calls() == [
+        ["-j", "monitors"],
+        ["hyprpaper", "wallpaper", f"Test-1,{image},cover"],
+    ]
+    log.write_text("")
+    fallback = config / "hypr/wallpaper.jpg"
+    fallback.parent.mkdir()
+    shutil.copy(ART, fallback)
+    save(config, {"wallpapers": {}})
+    assert calls() == [
+        ["-j", "monitors"],
+        ["hyprpaper", "wallpaper", f"Test-1,{fallback},cover"],
+        ["hyprpaper", "wallpaper", f"Test-2,{fallback},cover"],
+        ["hyprpaper", "wallpaper", f",{fallback},cover"],
+    ]
+    assert not (config / "lunar/hyprpaper.conf").exists()
+    log.write_text("")
+    socket.unlink()
+    save(config, {"wallpapers": {"": {"path": str(image), "fit": "cover"}}})
+    assert calls() == []
+    log.write_text("")
+    socket.touch()
+    monkeypatch.setenv("HYPRCTL_FAIL", "1")
+    save(config, {"wallpapers": {"": {"path": str(image), "fit": "contain"}}})
+    assert (config / "lunar/hyprpaper.conf").exists()
 
 
 def test_offline_wallpaper_does_not_block_other_changes(config: Path) -> None:

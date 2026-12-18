@@ -98,6 +98,72 @@ def desktop() -> Iterator[Desktop]:
         yield Desktop(Path(home))
 
 
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")
+def test_display_confirmation_and_editor_crash(desktop: Desktop) -> None:
+    home = desktop.config.parent
+    desktop.env.update(PATH=f"{home}:{desktop.env['PATH']}", HYPRLAND_INSTANCE_SIGNATURE="fake")
+    state = home / "outputs.json"
+    output = {
+        "width": 1920, "height": 1080, "refreshRate": 60, "scale": 1, "transform": 0,
+        "availableModes": ["1920x1080@60.00Hz", "1280x720@60.00Hz"], "model": "Twin", "y": 0,
+        "hardwareDetails": {"hdr": True, "vrrCapable": True},
+    }
+    state.write_text(json.dumps([output | {"name": f"Test-{i}", "x": i * 1920} for i in range(2)]))
+    fake = home / "hyprctl"
+    fake.write_text("""#!/usr/bin/env python
+import json, re, sys
+from pathlib import Path
+path = Path.home() / "outputs.json"
+if sys.argv[1:] == ["-j", "monitors", "all"]:
+    print(path.read_text())
+elif sys.argv[1] == "eval":
+    rows = json.loads(path.read_text())
+    for row, rule in zip(rows, sys.argv[2].split("; ")):
+        row["transform"] = int(re.search(r"transform = (\\d)", rule)[1])
+    stage = path.with_suffix(".tmp")
+    stage.write_text(json.dumps(rows))
+    stage.replace(path)
+    print("ok")
+else:
+    sys.exit(1)
+""")
+    fake.chmod(0o700)
+    target = desktop.settings.with_name("displays.lua")
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Displays")
+        editor.expect(displaysReady=True)
+        editor.select("Resolution", 1)
+        editor.select("VRR", 2)
+        editor.click("HDR")
+        editor.click("Arrange in a row")
+        editor.click("Cancel")
+        editor.call("resize", "360")
+        for angle, answer in ((1, "Revert"), (2, "Keep"), (3, None)):
+            editor.expect(displaysReady=True)
+            editor.select("Rotation", angle)
+            editor.click("Test layout")
+            editor.expect(confirming=True)
+            assert json.loads(state.read_text())[0]["transform"] == angle
+            if answer is None:
+                editor.process.kill()
+                editor.process.wait(timeout=3)
+                break
+            assert not target.exists()
+            editor.click(answer)
+            editor.expect(confirming=False, displaysReady=True)
+            if answer == "Revert":
+                assert json.loads(state.read_text())[0]["transform"] == 0
+                assert not target.exists()
+            else:
+                assert "transform = 2" in target.read_text()
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline and json.loads(state.read_text())[0]["transform"] != 2:
+        time.sleep(0.03)
+    assert json.loads(state.read_text())[0]["transform"] == 2
+    assert "transform = 2" in target.read_text() and not desktop.settings.exists()
+
+
 def test_preview_cancel_apply_and_restart(desktop: Desktop) -> None:
     with desktop.run("receiver") as shell, desktop.run() as editor:
         editor.call("resize", "360")

@@ -8,9 +8,9 @@ require("config.input")
 require("config.keybindings")
 require("config.window_rules")
 
--- Load the generated appearance before optional machine-specific overrides.
+-- Load generated rules before optional machine-specific overrides.
 local configHome = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
-for _, name in ipairs({ "appearance", "animations", "toolkits" }) do
+for _, name in ipairs({ "appearance", "animations", "toolkits", "displays" }) do
 	local path = configHome .. "/lunar/" .. name .. ".lua"
 	local overrides = io.open(path, "r")
 	if overrides then

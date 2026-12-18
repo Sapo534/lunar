@@ -10,7 +10,7 @@ import "../services"
 Window {
     id: window
     required property bool previewConnected
-    readonly property bool narrow: width < 780 || height < 560
+    readonly property bool narrow: width < 780 || height < 600
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
@@ -20,9 +20,11 @@ Window {
         { title: "Wallpapers", icon: "wallpaper", hint: "Choose an image and scaling for each display." },
         { title: "Desktop styles", icon: "styles", hint: "Choose fonts, icons and cursors. Start a new Hyprland session after applying." },
         { title: "Animations", icon: "curve", hint: "Preview the timing and easing of Hyprland animations." },
-        { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." }
+        { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." },
+        { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." }
     ]
     property int page: 0
+    readonly property bool displayPage: page === 8
     property var resources: ({ wallpapers: [], icons: [], cursors: [], hyprcursors: [] })
     onPageChanged: if (page === 4 || page === 5) discovery.running = true
     Process {
@@ -47,19 +49,61 @@ Window {
     minimumHeight: 340
     onClosing: event => {
         event.accepted = !Preferences.pending
+        if (event.accepted && displays.testing) displays.answer(false)
         if (event.accepted) Qt.quit()
     }
 
     Shortcut {
         sequences: [StandardKey.Save]
-        enabled: Preferences.writable && !!Preferences.draft
-        onActivated: Preferences.apply()
+        enabled: window.displayPage ? displays.canTest : Preferences.writable && !!Preferences.draft
+        onActivated: window.displayPage ? displays.test() : Preferences.apply()
     }
 
     Shortcut {
         sequence: "Escape"
-        enabled: !!Preferences.draft && !Preferences.pending
-        onActivated: Preferences.cancel()
+        enabled: window.displayPage ? displays.dirty || displays.testing : !!Preferences.draft && !Preferences.pending
+        onActivated: window.displayPage ? displays.cancel() : Preferences.cancel()
+    }
+
+    Controls.Popup {
+        parent: window.contentItem
+        anchors.centerIn: parent
+        width: Math.min(420, window.width - 32)
+        visible: displays.testing
+        modal: true
+        focus: true
+        closePolicy: Controls.Popup.NoAutoClose
+        padding: 18
+        background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.accent }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Hint {
+                text: I18n.t(displays.seconds ? "Keep these display settings?" : "Testing display layout…")
+                color: Theme.text
+                font.bold: true
+                font.pixelSize: 15
+            }
+            Hint {
+                visible: displays.seconds > 0
+                text: I18n.t("Automatic rollback in %1 s").arg(displays.seconds)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionButton {
+                    Layout.fillWidth: true
+                    text: I18n.t("Revert")
+                    enabled: !displays.answering
+                    onClicked: displays.answer(false)
+                }
+                ActionButton {
+                    Layout.fillWidth: true
+                    text: I18n.t("Keep")
+                    primary: true
+                    enabled: displays.seconds > 0 && !displays.answering
+                    onClicked: displays.answer(true)
+                }
+            }
+        }
     }
 
     RowLayout {
@@ -141,7 +185,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.3"
+                    text: "Lunar Settings  /  0.4"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11
@@ -237,6 +281,11 @@ Window {
                         visible: window.page === 6
                         Layout.fillWidth: true
                     }
+                    DisplaysPage {
+                        id: displays
+                        visible: window.displayPage
+                        Layout.fillWidth: true
+                    }
                     ColumnLayout {
                         visible: window.page === 7
                         Layout.fillWidth: true
@@ -270,29 +319,31 @@ Window {
                     Layout.fillWidth: true
                     Layout.columnSpan: window.narrow ? 2 : 1
                     wrapMode: Text.Wrap
-                    text: Preferences.error ? I18n.t(Preferences.error)
+                    text: window.displayPage ? I18n.t(displays.dirty ? "Untested display changes" : "Display settings")
+                        : Preferences.error ? I18n.t(Preferences.error)
                         : Preferences.conflict ? I18n.t("Settings changed elsewhere. Cancel to reload.")
                         : Preferences.pending ? I18n.t("Saving…")
                         : Preferences.previewing ? I18n.t(window.previewConnected ? "Live preview" : "Local preview")
                         : Preferences.draft ? I18n.t("Unsaved changes")
                         : I18n.t("No unsaved changes")
-                    color: Preferences.error || Preferences.conflict ? Theme.error
+                    color: window.displayPage ? Theme.secondary
+                         : Preferences.error || Preferences.conflict ? Theme.error
                          : Preferences.draft ? Theme.accent : Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 12
                 }
                 ActionButton {
                     Layout.fillWidth: window.narrow
-                    enabled: !!Preferences.draft && !Preferences.pending
+                    enabled: window.displayPage ? displays.dirty && !displays.testing : !!Preferences.draft && !Preferences.pending
                     text: I18n.t("Cancel")
-                    onClicked: Preferences.cancel()
+                    onClicked: window.displayPage ? displays.cancel() : Preferences.cancel()
                 }
                 ActionButton {
                     Layout.fillWidth: window.narrow
                     primary: true
-                    enabled: !!Preferences.draft && Preferences.writable
-                    text: I18n.t("Apply")
-                    onClicked: Preferences.apply()
+                    enabled: window.displayPage ? displays.canTest : !!Preferences.draft && Preferences.writable
+                    text: I18n.t(window.displayPage ? "Test layout" : "Apply")
+                    onClicked: window.displayPage ? displays.test() : Preferences.apply()
                 }
             }
         }

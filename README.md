@@ -63,16 +63,23 @@ controls Hyprland decoration, gaps and opacity. **Applications** can sync
 the palette with Kitty, the Lunar Wofi shortcuts and Dunst. These integrations
 start disabled. Use **Apply** to save or **Cancel** to revert.
 
-**Wallpapers** supports per-display images and scaling. Put images in
-`~/Pictures/Wallpapers` or use **Open image…**. **Desktop styles** selects
+**Wallpapers** supports per-display images and scaling, and Apply updates a
+running Hyprpaper immediately. Put images in `~/Pictures/Wallpapers` or use
+**Open image…**. **Desktop styles** selects
 fonts, icons, Xcursor and Hyprcursor themes, with optional GTK 3/4 and Qt 6
-integration. Start a new Hyprland session to pick up these settings.
+integration. Start a new Hyprland session to pick up these cursor and toolkit settings.
 **Animations** previews and edits Bézier curves for five animation groups.
 
 After applying, reload Hyprland (`hyprctl reload`), open a new Kitty window
 or reload Dunst (`dunstctl reload`) as appropriate. The Wofi shortcuts pick
 up changes on the next launch. See [integration details](docs/lunar-settings.md#desktop-integrations)
 for file ownership, reset and recovery.
+
+**Displays** has its own confirmation step. Drag active monitors into place
+and choose a mode, scale, rotation, HDR or VRR where supported. Select
+**Test layout**, then **Keep** within 15 seconds. An independent process
+restores the previous layout on timeout or editor exit. See the
+[display guide](docs/lunar-settings.md#displays) for limitations and reset.
 
 ![Lunar Settings showing a preview of the custom theme](assets/Lunar_Settings.png)
 

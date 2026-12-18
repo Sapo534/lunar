@@ -37,11 +37,12 @@ See [architecture and acceptance checks](lunar-settings.md) and
 
 ## v0.4 — Displays
 
-- [ ] Discover connected displays and their supported resolutions and refresh rates.
-- [ ] Arrange displays by dragging them. Handle hotplug and identical models.
-- [ ] Configure resolution, refresh rate, rotation, scale, HDR and VRR per output.
-- [ ] Restore the last working layout after 15 seconds without confirmation,
+- [x] Discover active displays and their supported resolutions and refresh rates.
+- [x] Arrange displays by dragging them. Handle hotplug and identical models.
+- [x] Configure resolution, refresh rate, rotation, scale, HDR and VRR per output.
+- [x] Restore the last working layout after 15 seconds without confirmation,
       even if the editor exits.
+- [ ] Verify HDR, VRR and recovery on physical displays with different refresh rates.
 
 ## v0.5 — Shell
 

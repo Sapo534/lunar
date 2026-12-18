@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.3
+## Running v0.4
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -28,8 +28,9 @@ the same directory because Quickshell scopes imports to the configuration root.
 Choose a theme under **Appearance**. In **Palette**, select a role, then
 enter a six-digit hexadecimal color or use the RGB sliders. Editing a color
 or resetting the palette selects Custom. **Language** includes a system
-default. **Apply** (`Ctrl+S`) saves changes across all pages. **Cancel**
-(`Esc`) or closing the window discards unapplied changes.
+default. **Apply** (`Ctrl+S`) saves the appearance and language draft. **Cancel**
+(`Esc`) or closing the window discards unapplied changes. [Displays](#displays)
+uses a separate draft and confirmation step.
 
 ## Desktop integrations
 
@@ -48,10 +49,11 @@ files or reload clients. The paths below are relative to `$XDG_CONFIG_HOME`.
 | Integration | Owned file | Activation |
 | --- | --- | --- |
 | Hyprland | `lunar/appearance.lua` | Lunar `hypr` package, Lua-capable Hyprland and `hyprctl reload` |
+| Displays | `lunar/displays.lua` | Immediate trial via `hyprctl eval`; Lunar `hypr` package for persistence |
 | Kitty | `kitty/lunar-colors.conf` | Lunar `kitty` package; open a new terminal or reload its config |
 | Wofi | `lunar/wofi.css` | Next Super+R or Super+Space via Lunar `hypr` bindings; direct `wofi` keeps its default stylesheet |
 | Dunst | `dunst/dunstrc.d/90-lunar.conf` | User `dunst/dunstrc` and `dunstctl reload` or restart |
-| Wallpapers | `lunar/hyprpaper.conf` | Lunar `hypr` autostart, Hyprpaper 0.8 block syntax, next session |
+| Wallpapers | `lunar/hyprpaper.conf` | Lunar `hypr` autostart; Apply updates a running Hyprpaper via IPC |
 | Animations | `lunar/animations.lua` | Lunar `hypr` package and `hyprctl reload` |
 | Desktop environment | `lunar/toolkits.lua` | Lunar `hypr` package, next session |
 | GTK 3/4 | `lunar/gtk/gtk-{3,4}.0/settings.ini`, `gtk-{3,4}.0/gtk.css` | Next session; GTK reads the palette on application startup |
@@ -61,6 +63,48 @@ Turning a switch off and applying removes the corresponding generated file.
 Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
+
+## Displays
+
+Use a Lua-capable Hyprland with `hyprctl` (tested with 0.57.2). The page
+reads `hyprctl -j monitors all` on entry and every three seconds while visible.
+Choose an active output by connector or click its rectangle. Drag rectangles
+to place them in logical pixels. Edges snap together. **Arrange in a row**
+puts outputs in connector order starting at the origin. Resolve overlaps
+before testing. A change to the active outputs discards a stale display draft.
+
+- Select an advertised resolution and refresh rate. Rotation and scaling
+  change the size of the rectangle. Hyprland may reject a fractional scale
+  or choose a different mode; Lunar checks the resulting layout before saving.
+- HDR requests 10-bit output. The HDR and VRR controls require the corresponding
+  hardware capabilities reported by Hyprland. VRR uses the Hyprland default,
+  Off, On or Fullscreen only. Hyprland reports current VRR activity, so Lunar
+  reads its saved policy from the `-- VRR` comment in `displays.lua`. Avoid
+  configuring the same outputs in `hardware.lua`: personal rules load last and
+  a separate per-output VRR override cannot be inferred from live activity.
+- Identical models have separate connector names. During a trial Lunar also
+  checks the reported manufacturer, model and serial. Saved rules follow the
+  connector if panels are swapped. Saving replaces the complete set of Lunar
+  rules with the current active outputs. Disabled outputs are skipped. Mirrored
+  layouts and unadvertised custom modes cannot be edited here.
+
+**Test layout** (`Ctrl+S`) starts a separate Python watchdog. It locks
+`lunar/.displays.lock`, snapshots the current layout, checks the generated Lua
+and tries it in the running session. **Keep** within 15 seconds to replace
+`$XDG_CONFIG_HOME/lunar/displays.lua` atomically. No change to `settings.json`
+or migration is required. **Revert**, editor exit, timeout, a changed display
+set or a failed save triggers rollback. **Cancel** before a test discards
+only the display draft. To remove the saved rules, cancel pending edits,
+select **Test automatic layout** and confirm the preferred modes, automatic
+placement and scale, normal rotation and SDR.
+
+The watchdog needs a responsive compositor. If restoring the snapshot fails,
+it requests a Hyprland reload. If the watchdog itself is killed during a trial,
+run `hyprctl reload` to restore the saved configuration. To recover from a
+confirmed unusable layout, move `lunar/displays.lua` out of the config directory
+from a text console and restart the session. Check personal `hardware.lua`
+rules if the problem persists. Physical HDR and variable refresh behavior
+still need hardware testing.
 
 ## Personalization
 
@@ -78,10 +122,22 @@ Select **All displays** to set the fallback, or a connector for an override.
 Choose cover, contain or tile. Saved connectors remain selectable when
 disconnected. **Clear assignment** removes only the selected entry. If only
 individual overrides remain, unassigned outputs use the bundled image when
-available. Clearing the last entry restores the normal Hyprpaper configuration
-on the next login. The gallery previews locally; Apply never stops a running
-wallpaper service. Unavailable images block changes to assignments until
-replaced or cleared. Unrelated edits remain available.
+available. Clearing the last entry removes `lunar/hyprpaper.conf` and restores
+the normal Hyprpaper configuration on the next login. The gallery previews
+locally until Apply.
+
+On Apply, Lunar writes `lunar/hyprpaper.conf` and updates a running Hyprpaper
+immediately through `hyprctl hyprpaper wallpaper`. It sends the default rule,
+then the resolved image and fit mode for each active output, so changed and
+cleared assignments take effect without stopping the wallpaper service or
+ending the session. It never launches Hyprpaper. If IPC is unavailable or
+fails, the files are still saved and apply on the next session. Clearing all
+assignments immediately applies the bundled fallback when available. A
+runtime explicit rule for an output disconnected while its assignment was
+removed cannot be cleared through IPC; reconnecting that output may restore
+its previous runtime image until you apply a wallpaper change again or start
+a new session. Unavailable images block changes to assignments until replaced
+or cleared. Unrelated edits remain available.
 
 ### Desktop styles
 
@@ -189,15 +245,10 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.3. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.4. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
-### Displays and shell (v0.4–v0.5)
-
-Before trying a display layout, save the working configuration and start an
-independent watchdog. Require confirmation within 15 seconds. Test timeout,
-editor termination and unplugging a display during confirmation. Keep at
-least one connected output active. Store display layouts locally.
+### Shell (v0.5)
 
 Use the existing preview, Apply and Cancel flow for panel and widget changes.
 Verify that canceling a rearrangement restores the previous layout on every
@@ -242,8 +293,11 @@ both languages, narrow and wide layouts, staged changes, disconnects, invalid
 input, concurrent edits, retries, integration switches and two simulated displays.
 `tests/test_appearance.py` injects validation and replacement failures.
 `tests/test_personalization.py` checks resource discovery, native output,
-input validation, offline images, personal files and reset. Tests requiring Quickshell
-or Hyprland skip when the executable is missing.
+input validation, offline images, personal files and reset. `tests/test_displays.py`
+checks discovery, validation, hotplug, rollback and persistence. The drag test
+uses Qt 6 `qmltestrunner` offscreen. The editor test uses a mock `hyprctl` to
+exercise confirmation and crash recovery. Tests requiring Quickshell,
+Hyprland or Qt Quick Test skip when the corresponding executable is missing.
 
 ## Acceptance checks for the foundation
 

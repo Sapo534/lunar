@@ -1,7 +1,10 @@
 """Render opt-in desktop personalization files from validated settings."""
 
+import json
+import os
 from pathlib import Path
 import re
+import subprocess
 from typing import Any
 
 from discover import IMAGE_TYPES, NAME
@@ -47,15 +50,14 @@ def number(value: int, low: int, high: int) -> int:
     return value
 
 
-def wallpapers(outputs: dict[str, Any], config: Path) -> str:
-    text = f"# {MARKER}\n"
+def wallpaper_rules(outputs: dict[str, Any], config: Path) -> dict[str, dict[str, str]]:
     fallback = config / "hypr/wallpaper.jpg"
     if "" not in outputs and fallback.is_file():
         outputs = {**outputs, "": {"path": str(fallback), "fit": "cover"}}
-    for monitor in sorted(outputs, key=lambda name: (not name, name)):
+    validated = {}
+    for monitor, entry in outputs.items():
         if not re.fullmatch(r"[a-zA-Z0-9._:-]{0,128}", monitor):
             raise ValueError("Invalid output name")
-        entry = outputs[monitor]
         if not isinstance(entry, dict) or entry["fit"] not in ("cover", "contain", "tile"):
             raise ValueError("Invalid wallpaper mode")
         path = Path(entry["path"])
@@ -67,9 +69,86 @@ def wallpapers(outputs: dict[str, Any], config: Path) -> str:
         if not (header.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"BM")) or
                 (header.startswith(b"RIFF") and header[8:] == b"WEBP")):
             raise ValueError("Invalid wallpaper header")
-        text += (f"wallpaper {{\n    monitor = {monitor}\n    path = {path}\n"
+        validated[monitor] = {"path": str(path), "fit": entry["fit"]}
+    return validated
+
+
+def wallpapers(outputs: dict[str, Any], config: Path) -> str:
+    text = f"# {MARKER}\n"
+    for monitor, entry in sorted(wallpaper_rules(outputs, config).items(),
+                                 key=lambda item: (not item[0], item[0])):
+        # Empty monitor keys are skipped by hyprlang's special category parser.
+        selector = monitor or "*"
+        text += (f"wallpaper {{\n    monitor = {selector}\n    path = {entry['path']}\n"
                  f"    fit_mode = {entry['fit']}\n}}\n")
     return text
+
+
+def apply_wallpapers(outputs: dict[str, Any], config: Path, previous: object = None) -> None:
+    """Update a running Hyprpaper; never block saving if IPC is unavailable."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not runtime or not signature:
+        return
+    if not (Path(runtime) / "hypr" / signature / ".hyprpaper.sock").exists():
+        return
+    try:
+        rules = wallpaper_rules(outputs, config)
+    except (ValueError, KeyError, TypeError, OSError):
+        return
+    if not rules:
+        return
+    old: dict[str, dict[str, Any]] = {}
+    if isinstance(previous, dict):
+        for name, entry in previous.items():
+            if (isinstance(name, str) and isinstance(entry, dict)
+                    and isinstance(entry.get("path"), str) and isinstance(entry.get("fit"), str)):
+                old[name] = {"path": entry["path"], "fit": entry["fit"]}
+        fallback_path = config / "hypr/wallpaper.jpg"
+        if "" not in old and fallback_path.is_file():
+            old[""] = {"path": str(fallback_path), "fit": "cover"}
+    fallback = rules.get("")
+    fallback_changed = old.get("") != fallback
+    explicit_changes = {name for name in old.keys() | rules.keys()
+                        if name and old.get(name) != rules.get(name)}
+    if not fallback_changed and not explicit_changes:
+        return
+
+    def send(monitor: str, entry: dict[str, str]) -> bool:
+        try:
+            result = subprocess.run(
+                ["hyprctl", "hyprpaper", "wallpaper",
+                 f"{monitor},{entry['path']},{entry['fit']}"],
+                capture_output=True, text=True, timeout=2,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return result.returncode == 0
+
+    try:
+        monitors = json.loads(subprocess.check_output(
+            ["hyprctl", "-j", "monitors"], text=True, timeout=2,
+        ))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return
+    if not isinstance(monitors, list):
+        return
+    for monitor in monitors:
+        if not isinstance(monitor, dict) or monitor.get("disabled"):
+            continue
+        name = monitor.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", name):
+            continue
+        if name in rules:
+            if old.get(name) != rules[name] and not send(name, rules[name]):
+                return
+        elif fallback and (fallback_changed or name in old):
+            # Replace a removed or stale explicit rule with the current default.
+            if not send(name, fallback):
+                return
+    # Update the wildcard last so outputs connected later use the same default.
+    if fallback_changed and fallback:
+        send("", fallback)
 
 
 def animations(groups: dict[str, Any]) -> str:

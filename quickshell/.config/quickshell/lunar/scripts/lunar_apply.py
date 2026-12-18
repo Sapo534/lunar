@@ -218,6 +218,9 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
                 changes[path] = output.get(key)
         changes[settings] = json.dumps(pending, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         replace_files(changes, settings, baseline)
+        if "wallpapers" in draft:
+            personalization.apply_wallpapers(pending.get("wallpapers", {}), config,
+                                             saved.get("wallpapers"))
 
 
 def main() -> int:
