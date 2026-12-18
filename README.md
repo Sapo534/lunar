@@ -1,99 +1,131 @@
-# 🌌 Lunar
+# Lunar
 
-My personal Hyprland dotfiles for Arch Linux (not Void, there is no Hyprland xD).
+Arch Linux dotfiles for **Hyprland**, with a desktop shell and a settings
+editor built in **Quickshell**. Rearrange the panel, try a palette, or
+switch between English and Russian. Preview changes on every screen and
+press `Esc` to go back.
+
+[Latest release](https://github.com/Sapo534/lunar/releases/latest) ·
+[Installation](#installation) ·
+[Settings guide](docs/lunar-settings.md) ·
+[Roadmap](docs/TODO.md) ·
+[MIT license](LICENSE)
+
+![Lunar Settings previewing a bottom panel alongside Kitty on Hyprland](assets/Lunar_Settings.png)
+
+*Lunar v0.5.0 with the Custom palette, workspace dots and a compact Fastfetch
+layout. [View the original screenshot and release notes](https://github.com/Sapo534/lunar/releases/tag/v0.5.0).*
+
+## Lunar Settings
+
+Open **Control Center → Settings → Open Lunar Settings** or run `lunar-settings`.
+The editor runs separately from the panel. **Apply** (`Ctrl+S`) saves the
+draft. **Cancel** (`Esc`) or closing the window discards pending edits.
+
+| Page | What you can change |
+| --- | --- |
+| [Panel](docs/lunar-settings.md#shell-controls) | Move the bar to the top or bottom, drag nine widgets into order, and choose workspace indicators and title text. |
+| [Appearance and Palette](docs/lunar-settings.md#running-v05) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
+| [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
+| [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
+| [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. Apply updates a running Hyprpaper immediately. |
+| [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
+
+**Display changes have a separate confirmation step.** Choose **Test layout**
+and select **Keep** within 15 seconds. A separate process restores the previous
+layout on timeout or editor exit. HDR and VRR on physical monitors with
+different refresh rates still need testing.
+
+Desktop integrations start disabled. After applying, reload Hyprland
+(`hyprctl reload`) or Dunst (`dunstctl reload`), reopen Kitty or launch Wofi
+with the Lunar shortcuts as appropriate. Start a new session for toolkit
+and cursor changes. See [activation and reset](docs/lunar-settings.md#desktop-integrations).
 
 ## Installation
 
-On an up-to-date Arch Linux system with Git and sudo, run as your desktop
-user. Keep the checkout in place: GNU Stow links to it.
+Use an up-to-date Arch Linux system with Git and sudo. Run the installer
+as your desktop user. The desktop uses Lua-based Hyprland configuration;
+the settings editor uses Qt 6, Quickshell and Python 3.
+
+**Review the dry run first.** A full install links every package in
+[`.packages`](.packages), including Hyprland keybindings and startup programs.
+The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
+starts clipboard history with `cliphist` (up to 50 entries).
 
 ```sh
 git clone https://github.com/Sapo534/lunar.git ~/Lunar
 cd ~/Lunar
 ./install.sh --dry-run
-./install.sh --yes
+./install.sh
 ```
 
-The installer checks installed packages and providers with `pacman -T`, installs
-only missing dependencies with `sudo pacman -S --needed`, then links the packages
-in [`.packages`](.packages). Omit `--yes` to confirm the pacman transaction.
-Start a new Hyprland session after installation. The installer does not switch
-network managers or enable system services.
+The installer checks providers with `pacman -T`, installs missing dependencies
+with `sudo pacman -S --needed`, then links the selected packages with GNU
+Stow. Keep the checkout in place. Start a new Hyprland session after a full
+install and ensure `~/.local/bin` is on your `PATH`. The installer leaves
+network manager selection and system service activation to you.
+
+### Keeping an existing Hyprland setup
+
+Select just the shell and editor to keep your current Hyprland configuration.
+The editor also works on its own. Some integrations require the corresponding
+Lunar package.
 
 ```sh
-./install.sh quickshell         # Install just the Lunar shell and settings
-./install.sh --no-deps          # Stow only, with dependencies already installed
-./uninstall.sh --dry-run        # Preview removal
-./uninstall.sh                  # Unlink all packages, or pass package names
+./install.sh --dry-run quickshell
+./install.sh quickshell
+lunar-settings
 ```
 
-After pulling updates, rerun `./install.sh` with the same selections. Conflicts
-are moved to a unique directory under `~/.dotfiles-backup/`, preserving their
-relative paths. The installer prints the directory if a backup was needed.
-Uninstall leaves packages, backups and personal data in place. To restore a
-previous configuration, unlink the corresponding package and move its files
-back from that backup. Store personal hardware rules in
-`~/.config/lunar/hardware.lua`, outside the checkout.
+To start the bar manually, run `qs -p ~/.config/quickshell/lunar` once.
+Use `--no-deps` only if you already have the dependencies and Stow.
 
 **Optional integrations:** `hypremoji` (Super+Period) is available from the
 AUR. The `vpn` package links user tools only. Xray and its privileged service
 setup via `sudo ./vpn-system/install-system.sh` are separate.
 
-## 📸 Screenshots
+## Shortcuts
+
+These are the defaults from the [Hyprland package](hypr/.config/hypr/config/keybindings.lua).
+
+| Keys | Action |
+| --- | --- |
+| Tap left `Super` | Open Control Center |
+| `Super` + `Q` / `E` | Open Kitty / Thunar |
+| `Super` + `R` or `Super` + `Space` | Open Wofi |
+| `Super` + `Shift` + `V` | Show clipboard history |
+| `Super` + `I` | Select a screenshot region and open Satty |
+| `Super` + `1`…`0` | Switch workspace; hold `Shift` to move the window |
+| `Super` + `C` / `M` | Close the focused window / exit Hyprland |
+| `Alt` + `Shift` | Switch between the default US and Russian keyboard layouts |
+
+## Updating and removing Lunar
+
+Save any open draft before updating: Quickshell can reload source files
+as they change. After pulling updates, rerun `./install.sh --dry-run` and
+`./install.sh` with the same package selection to link new files.
+
+- **Backups:** the installer moves conflicts into a unique directory under
+  `~/.dotfiles-backup/` and prints its path. Relative paths are preserved.
+- **Personal settings:** Lunar stores preferences in `$XDG_CONFIG_HOME/lunar`
+  (normally `~/.config/lunar`). Keep machine-specific rules in `hardware.lua`
+  there. Hyprland loads them last.
+- **Removal:** disable any integrations whose generated files you want removed
+  and apply first. Run `./uninstall.sh --dry-run`, then `./uninstall.sh`.
+  Pass package names to unlink only those packages. Installed dependencies,
+  backups and personal data remain. Restore previous files from the backup
+  after unlinking.
+
+See [saving and recovery](docs/lunar-settings.md#saving-and-recovery) for
+conflicting edits, linked directories and interrupted saves.
+
+## More screenshots
 
 ![Hyprland desktop with the Lunar bar and bundled wallpaper](assets/Desktop_Overview.png)
 
 ![Kitty running Fastfetch alongside the Wofi launcher](assets/Terminal_and_Wofi_and_Fastfetch.png)
 
-## 🛠️ Details
-- OS: Arch Linux
-- WM: Hyprland (Wayland)
-- Terminal: Kitty
-- Shell: Fish
-- Launcher: Wofi
-- Bar, shell: Quickshell (Lunar)
-- System Info: Fastfetch
-
-## Lunar Settings
-
-Open **Control Center → Settings → Open Lunar Settings** or run
-`lunar-settings` after deploying the `quickshell` Stow package. Preview
-themes, edit the palette and change the interface language. **Windows**
-controls Hyprland decoration, gaps and opacity. **Applications** can sync
-the palette with Kitty, the Lunar Wofi shortcuts and Dunst. These integrations
-start disabled. Use **Apply** to save or **Cancel** to revert.
-
-**Wallpapers** supports per-display images and scaling, and Apply updates a
-running Hyprpaper immediately. Put images in `~/Pictures/Wallpapers` or use
-**Open image…**. **Desktop styles** selects
-fonts, icons, Xcursor and Hyprcursor themes, with optional GTK 3/4 and Qt 6
-integration. Start a new Hyprland session to pick up these cursor and toolkit settings.
-**Animations** previews and edits Bézier curves for five animation groups.
-
-After applying, reload Hyprland (`hyprctl reload`), open a new Kitty window
-or reload Dunst (`dunstctl reload`) as appropriate. The Wofi shortcuts pick
-up changes on the next launch. See [integration details](docs/lunar-settings.md#desktop-integrations)
-for file ownership, reset and recovery.
-
-**Displays** has its own confirmation step. Drag active monitors into place
-and choose a mode, scale, rotation, HDR or VRR where supported. Select
-**Test layout**, then **Keep** within 15 seconds. An independent process
-restores the previous layout on timeout or editor exit. See the
-[display guide](docs/lunar-settings.md#displays) for limitations and reset.
-
-**Panel** moves the bar to the top or bottom of every screen. Drag widgets or
-use the arrows to reorder them, choose workspace indicators and select what
-to show for the active window. Changes preview live until Apply or Cancel.
-**Windows** can also set the tiling layout and pointer focus policy.
-**Applications** can style Dunst notifications independently of palette sync.
-See [shell controls](docs/lunar-settings.md#shell-controls) for activation and reset.
-
-![Lunar Settings showing a preview of the custom theme](assets/Lunar_Settings.png)
-
-See the [configuration guide](docs/lunar-settings.md) and [roadmap](docs/TODO.md).
-
-## 🎨 Theme & Wallpaper
-
-Wallpaper is included in the wallpapers/ directory.
-
-*Hey people, who wants to play Mindustry?*
+[Wallpaper](wallpapers/images.steamusercontent.jpg) ·
+[Shell source](quickshell/.config/quickshell/lunar/) ·
+[Hyprland modules](hypr/.config/hypr/config/) ·
+[Testing](docs/lunar-settings.md#automated-checks)
