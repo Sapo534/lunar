@@ -1,0 +1,364 @@
+"""Exercise the actual editor and preview services without starting a desktop."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SHELL = ROOT / "quickshell/.config/quickshell/lunar"
+pytestmark = pytest.mark.skipif(not shutil.which("qs"), reason="requires Quickshell")
+
+
+class Instance:
+    def __init__(self, path: Path, env: dict[str, str]) -> None:
+        self.command = ["qs", "-p", str(path)]
+        self.env = env
+        self.log = path.with_suffix(".log")
+        with self.log.open("w") as log:
+            self.process = subprocess.Popen(self.command, env=env, stdout=log, stderr=log)
+
+    def call(self, method: str, *args: str) -> str:
+        result = subprocess.run(
+            [*self.command, "ipc", "call", "probe", method, *args],
+            env=self.env, text=True, capture_output=True, timeout=3, check=True,
+        )
+        return result.stdout.strip()
+
+    def expect(self, **expected: object) -> None:
+        deadline = time.monotonic() + 5
+        state = {}
+        while self.process.poll() is None and time.monotonic() < deadline:
+            try:
+                state = json.loads(self.call("state"))
+            except subprocess.CalledProcessError:
+                pass  # The IPC endpoint is registered asynchronously.
+            if expected.items() <= state.items():
+                return
+            time.sleep(0.03)
+        pytest.fail(f"Expected {expected}, got {state}\n{self.log.read_text()}")
+
+    def click(self, label: str) -> None:
+        assert self.call("click", label) == "true", self.log.read_text()
+
+    def select(self, label: str, index: int) -> None:
+        assert self.call("select", label, str(index)) == "true", self.log.read_text()
+
+
+class Desktop:
+    def __init__(self, home: Path) -> None:
+        self.config = home / "config"
+        self.settings = self.config / "lunar/settings.json"
+        self.settings.parent.mkdir(parents=True)
+        self.app = self.config / "quickshell/lunar"
+        shutil.copytree(SHELL, self.app)
+        # Instrument a disposable copy only. No test hooks in the deployed shell.
+        shutil.copy(ROOT / "tests/qml/Probe.qml", self.app)
+        editor = self.app / "settings.qml"
+        editor.write_text(editor.read_text().replace(
+            "ShellRoot {", "ShellRoot {\n    Probe { editorWindow: window }"
+        ))
+        (self.app / "receiver.qml").write_text(
+            'import Quickshell\nimport "services"\nShellRoot { PreviewServer {} Probe {} }\n'
+        )
+        self.env = {
+            "HOME": str(home), "PATH": os.environ["PATH"], "LANG": "C.UTF-8",
+            "XDG_CONFIG_HOME": str(self.config), "XDG_CACHE_HOME": str(home / "cache"),
+            "XDG_RUNTIME_DIR": str(home), "QT_QPA_PLATFORM": "offscreen",
+            "QT_QUICK_BACKEND": "software", "QT_SCALE_FACTOR": "1.5",
+        }
+
+    @contextmanager
+    def run(self, name: str = "settings", *, ready: bool = True) -> Iterator[Instance]:
+        instance = Instance(self.app / f"{name}.qml", self.env)
+        try:
+            if ready:
+                instance.expect(ready=True)
+            yield instance
+        finally:
+            if instance.process.poll() is None:
+                instance.process.kill()
+            instance.process.wait(timeout=3)
+        log = instance.log.read_text()
+        assert "TypeError" not in log and "ReferenceError" not in log, log
+
+
+@pytest.fixture
+def desktop() -> Iterator[Desktop]:
+    # Keep Unix socket paths short even with long pytest test names.
+    with tempfile.TemporaryDirectory() as home:
+        yield Desktop(Path(home))
+
+
+def test_preview_cancel_apply_and_restart(desktop: Desktop) -> None:
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("resize", "360")
+        editor.expect(narrow=True)
+        editor.call("change", '{"theme":"light","language":"ru_RU"}')
+        shell.expect(theme="light", label="Применить", writable=False)
+        shell.call("change", '{"theme":"dark"}')
+        editor.call("color", "#AbCdEf")
+        shell.expect(theme="user", accent="#abcdef")
+        assert not desktop.settings.exists()
+        editor.call("cancel")
+        shell.expect(theme="dark", language="en_US", writable=True)
+        editor.call("resize", "1080")
+        editor.expect(narrow=False)
+        editor.call("color", "#abcdef")
+        editor.call("apply")
+        editor.expect(dirty=False, pending=False)
+        shell.expect(dirty=False, accent="#abcdef")
+        assert json.loads(desktop.settings.read_text())["palette"]["accent"] == "#abcdef"
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.expect(theme="user", accent="#abcdef")
+        shell.expect(theme="user", accent="#abcdef")
+        shell.call("change", '{"theme":"light"}')
+        editor.expect(theme="light", dirty=False)
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_disconnect_reverts_preview(desktop: Desktop, crash: bool) -> None:
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("change", '{"theme":"light"}')
+        shell.expect(theme="light")
+        if crash:
+            editor.process.kill()
+        else:
+            editor.call("close")
+        editor.process.wait(timeout=3)
+        shell.expect(theme="dark", writable=True)
+        assert not desktop.settings.exists()
+
+
+def test_standalone_legacy_and_reset(desktop: Desktop) -> None:
+    legacy = desktop.settings.with_name("theme.json")
+    legacy.write_text('{"accent":"#123456"}')
+    original = '{"theme":"user","extra":{"keep":true}}'
+    desktop.settings.write_text(original)
+    with desktop.run() as editor:
+        editor.expect(accent="#123456")
+        editor.call("color", "invalid")
+        editor.expect(dirty=False)
+        editor.call("reset")
+        editor.expect(dirty=True, accent="#b6a2ff")
+        assert desktop.settings.read_text() == original
+        editor.call("cancel")
+        editor.expect(accent="#123456")
+        editor.call("color", "#abcdef")
+        editor.call("apply")
+        editor.expect(dirty=False)
+    assert json.loads(desktop.settings.read_text())["extra"] == {"keep": True}
+    assert legacy.read_text() == '{"accent":"#123456"}'
+
+
+def test_external_change_blocks_apply(desktop: Desktop) -> None:
+    desktop.settings.write_text("{}")
+    with desktop.run() as editor:
+        editor.call("change", '{"theme":"light"}')
+        desktop.settings.write_text('{"language":"ru_RU"}')
+        editor.expect(conflict=True, writable=False)
+        editor.call("apply")
+        editor.call("cancel")
+        editor.expect(theme="dark", language="ru_RU", conflict=False)
+        assert desktop.settings.read_text() == '{"language":"ru_RU"}'
+
+
+def test_sync_switches_and_quick_theme(desktop: Desktop) -> None:
+    kitty = desktop.config / "kitty/lunar-colors.conf"
+    wofi = desktop.config / "lunar/wofi.css"
+    dunst = desktop.config / "dunst/dunstrc.d/90-lunar.conf"
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Applications")
+        editor.click("Kitty")
+        editor.click("Kitty")
+        editor.expect(dirty=False)
+        editor.click("Kitty")
+        editor.click("Cancel")
+        editor.expect(dirty=False)
+        for app in ("Kitty", "Wofi", "Dunst"):
+            editor.click(app)
+        editor.call("color", "#abc123")
+        assert not any(path.exists() for path in (kitty, wofi, dunst))
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        shell.expect(writable=True, accent="#abc123")
+        for path in (kitty, wofi, dunst):
+            assert "#abc123" in path.read_text()
+        for theme, accent in (("light", "#25252b"), ("user", "#abc123"), ("dark", "#e8e8e8")):
+            shell.call("change", json.dumps({"theme": theme}))
+            shell.expect(writable=True, theme=theme)
+            editor.expect(theme=theme, accent=accent)
+            for path in (kitty, wofi, dunst):
+                assert accent in path.read_text()
+        editor.click("Kitty")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert not kitty.exists() and wofi.exists() and dunst.exists()
+
+
+def test_launcher_reuses_window_and_preserves_draft(desktop: Desktop) -> None:
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Language")
+        editor.click("Русский")
+        editor.click("Приложения")
+        editor.click("Dunst")
+        subprocess.run(
+            [ROOT / "quickshell/.local/bin/lunar-settings"],
+            env=desktop.env, check=True, timeout=4,
+        )
+        editor.expect(dirty=True, language="ru_RU")
+        editor.click("Отмена")
+        editor.expect(dirty=False)
+        assert not desktop.settings.exists()
+
+
+def test_wallpaper_gallery_and_scaling(desktop: Desktop) -> None:
+    screens = desktop.config.parent / "screens.json"
+    screens.write_text(json.dumps({"screens": [
+        {"name": f"Test-{index}", "x": index * 1080, "y": 0, "width": 1080, "height": 900}
+        for index in range(2)
+    ]}))
+    desktop.env["QT_QPA_PLATFORM"] = f"offscreen:configfile={screens}"
+    directory = desktop.config.parent / "Pictures/Wallpapers"
+    directory.mkdir(parents=True)
+    shutil.copy(ROOT / "hypr/.config/hypr/wallpaper.jpg", directory / "Sky at dawn.jpg")
+    generated = desktop.config / "lunar/hyprpaper.conf"
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Wallpapers")
+        editor.expect(images=1)
+        editor.select("Display", 2)
+        editor.click("Sky at dawn.jpg")
+        editor.select("Scaling", 1)
+        assert not generated.exists()
+        editor.click("Apply")
+        editor.expect(dirty=False, writable=True)
+        assert "fit_mode = contain" in generated.read_text()
+        assert "monitor = Test-1" in generated.read_text()
+        editor.click("Clear assignment")
+        editor.click("Cancel")
+        assert generated.exists()
+        editor.click("Clear assignment")
+        editor.click("Apply")
+        editor.expect(dirty=False, writable=True)
+        assert not generated.exists()
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Hyprland with Lua")
+def test_style_and_animation_controls(desktop: Desktop) -> None:
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Desktop styles")
+        editor.click("Sync GTK 3 and 4")
+        editor.click("Sync Qt 6 via qt6ct")
+        editor.select("Interface font", 0)
+        editor.click("Animations")
+        editor.select("Animation group", 1)
+        editor.click("Linear")
+        editor.click("Replay")
+        editor.click("Cancel")
+        assert not desktop.settings.exists()
+        editor.click("Ease in-out")
+        editor.click("Desktop styles")
+        editor.click("Sync Qt 6 via qt6ct")
+        editor.select("Interface font", 0)
+        editor.click("Apply")
+        editor.expect(dirty=False, writable=True)
+        saved = json.loads(desktop.settings.read_text())
+        assert saved["animations"]["workspaces"]["x1"] == 65
+        assert saved["toolkits"]["font"]
+        assert (desktop.config / "qt6ct/qt6ct.conf").is_file()
+        assert not (desktop.config / "gtk-3.0/gtk.css").exists()
+    with desktop.run() as editor:
+        editor.call("resize", "360")
+        editor.select("Settings", 5)
+        editor.click("Reset desktop styles")
+        editor.select("Settings", 6)
+        editor.select("Animation group", 1)
+        editor.click("Override this group")
+        editor.click("Apply")
+        editor.expect(dirty=False, writable=True)
+        assert not (desktop.config / "lunar/animations.lua").exists()
+        assert not (desktop.config / "qt6ct/qt6ct.conf").exists()
+
+
+def test_folded_directory_blocks_save_until_repaired(desktop: Desktop) -> None:
+    directory = desktop.config / "kitty"
+    directory.symlink_to(desktop.settings.parent)
+    with desktop.run() as editor:
+        editor.call("change", '{"sync":{"kitty":true}}')
+        editor.call("apply")
+        editor.expect(error="Linked configuration directory. Reinstall the affected Stow package.",
+                      dirty=True, writable=True)
+        assert not desktop.settings.exists()
+        assert not (directory / "lunar-colors.conf").exists()
+        directory.unlink()
+        editor.call("apply")
+        editor.expect(writable=True, dirty=False)
+        assert (directory / "lunar-colors.conf").is_file()
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Hyprland with Lua support")
+def test_window_controls_and_hyprland_config(desktop: Desktop) -> None:
+    fragment = desktop.config / "lunar/appearance.lua"
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Windows")
+        editor.click("Manage Hyprland appearance")
+        editor.click("Shadows")
+        editor.click("Reset window settings")
+        editor.click("Blur")
+        assert not fragment.exists()
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert "shadow = { enabled = true" in fragment.read_text()
+        assert "blur = { enabled = false" in fragment.read_text()
+        for hardware in (False, True):
+            if hardware:
+                fragment.with_name("hardware.lua").write_text("hl.config({general={gaps_in=7}})")
+            subprocess.run(
+                ["Hyprland", "--verify-config", "-c", ROOT / "hypr/.config/hypr/hyprland.lua"],
+                env=desktop.env, check=True, capture_output=True, timeout=10,
+            )
+        editor.click("Manage Hyprland appearance")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert not fragment.exists()
+
+
+@pytest.mark.parametrize("invalid", ["{", "[]", "null"])
+def test_invalid_settings_are_preserved(desktop: Desktop, invalid: str) -> None:
+    desktop.settings.write_text(invalid)
+    with desktop.run(ready=False) as editor:
+        editor.expect(error="Could not read settings", writable=False)
+        editor.call("change", '{"theme":"light"}')
+        editor.call("apply")
+        editor.expect(dirty=False)
+        assert desktop.settings.read_text() == invalid
+        desktop.settings.write_text("{}")
+        editor.expect(writable=True)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="requires ordinary file permissions")
+def test_failed_write_can_be_retried(desktop: Desktop) -> None:
+    with desktop.run() as editor:
+        editor.call("change", '{"theme":"light"}')
+        desktop.settings.parent.chmod(0o500)
+        try:
+            editor.call("apply")
+            editor.expect(error="Could not save settings", dirty=True, pending=False)
+        finally:
+            desktop.settings.parent.chmod(0o700)
+        editor.call("apply")
+        editor.expect(dirty=False, error="")
+        assert json.loads(desktop.settings.read_text())["theme"] == "light"

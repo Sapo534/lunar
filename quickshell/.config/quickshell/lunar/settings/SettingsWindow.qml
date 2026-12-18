@@ -3,19 +3,41 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
+import Quickshell
+import Quickshell.Io
 import "../services"
 
 Window {
     id: window
     required property bool previewConnected
-    readonly property bool narrow: width < 780
+    readonly property bool narrow: width < 780 || height < 560
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
         { title: "Palette", icon: "palette", hint: "Editing a color activates the custom theme." },
+        { title: "Windows", icon: "windows", hint: "Preview window geometry and opacity. Borders follow the Lunar palette." },
+        { title: "Applications", icon: "settings", hint: "Sync the saved palette with selected apps. Turn off and apply to remove a palette." },
+        { title: "Wallpapers", icon: "wallpaper", hint: "Choose an image and scaling for each display." },
+        { title: "Desktop styles", icon: "styles", hint: "Choose fonts, icons and cursors. Start a new Hyprland session after applying." },
+        { title: "Animations", icon: "curve", hint: "Preview the timing and easing of Hyprland animations." },
         { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." }
     ]
     property int page: 0
+    property var resources: ({ wallpapers: [], icons: [], cursors: [], hyprcursors: [] })
+    onPageChanged: if (page === 4 || page === 5) discovery.running = true
+    Process {
+        id: discovery
+        command: ["/usr/bin/env", "python", "-B", Quickshell.shellPath("scripts/discover.py")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    window.resources = JSON.parse(text)
+                } catch (error) {
+                    console.warn("Could not discover desktop resources")
+                }
+            }
+        }
+    }
     title: "Lunar Settings"
     visible: true
     color: Theme.background
@@ -119,7 +141,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.1"
+                    text: "Lunar Settings  /  0.3"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11
@@ -132,23 +154,16 @@ Window {
             Layout.fillHeight: true
             spacing: 0
 
-            RowLayout {
+            Choice {
                 visible: window.narrow
+                Layout.fillWidth: true
                 Layout.topMargin: 12
                 Layout.leftMargin: window.margin
                 Layout.rightMargin: window.margin
-                Repeater {
-                    model: window.pages
-                    delegate: ActionButton {
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        text: I18n.t(modelData.title)
-                        checked: index === window.page
-                        onClicked: window.page = index
-                    }
-                }
+                model: window.pages.map(item => I18n.t(item.title))
+                currentIndex: window.page
+                onActivated: index => window.page = index
+                Accessible.name: I18n.t("Settings")
             }
 
             Flickable {
@@ -198,8 +213,32 @@ Window {
                         Layout.fillWidth: true
                         enabled: Preferences.writable
                     }
-                    ColumnLayout {
+                    WindowsPage {
                         visible: window.page === 2
+                        Layout.fillWidth: true
+                    }
+                    ApplicationsPage {
+                        visible: window.page === 3
+                        Layout.fillWidth: true
+                    }
+                    WallpapersPage {
+                        visible: window.page === 4
+                        Layout.fillWidth: true
+                        images: window.resources.wallpapers
+                        onRefresh: discovery.running = true
+                    }
+                    ToolkitsPage {
+                        visible: window.page === 5
+                        Layout.fillWidth: true
+                        catalog: window.resources
+                        onRefresh: discovery.running = true
+                    }
+                    AnimationsPage {
+                        visible: window.page === 6
+                        Layout.fillWidth: true
+                    }
+                    ColumnLayout {
+                        visible: window.page === 7
                         Layout.fillWidth: true
                         spacing: 10
                         Repeater {
@@ -234,7 +273,8 @@ Window {
                     text: Preferences.error ? I18n.t(Preferences.error)
                         : Preferences.conflict ? I18n.t("Settings changed elsewhere. Cancel to reload.")
                         : Preferences.pending ? I18n.t("Saving…")
-                        : Preferences.draft ? I18n.t(window.previewConnected ? "Live preview" : "Local preview")
+                        : Preferences.previewing ? I18n.t(window.previewConnected ? "Live preview" : "Local preview")
+                        : Preferences.draft ? I18n.t("Unsaved changes")
                         : I18n.t("No unsaved changes")
                     color: Preferences.error || Preferences.conflict ? Theme.error
                          : Preferences.draft ? Theme.accent : Theme.muted

@@ -58,8 +58,21 @@ setup via `sudo ./vpn-system/install-system.sh` are separate.
 
 Open **Control Center → Settings → Open Lunar Settings** or run
 `lunar-settings` after deploying the `quickshell` Stow package. Preview
-themes, edit the palette and change the interface language. Use **Apply**
-to save or **Cancel** to revert.
+themes, edit the palette and change the interface language. **Windows**
+controls Hyprland decoration, gaps and opacity. **Applications** can sync
+the palette with Kitty, the Lunar Wofi shortcuts and Dunst. These integrations
+start disabled. Use **Apply** to save or **Cancel** to revert.
+
+**Wallpapers** supports per-display images and scaling. Put images in
+`~/Pictures/Wallpapers` or use **Open image…**. **Desktop styles** selects
+fonts, icons, Xcursor and Hyprcursor themes, with optional GTK 3/4 and Qt 6
+integration. Start a new Hyprland session to pick up these settings.
+**Animations** previews and edits Bézier curves for five animation groups.
+
+After applying, reload Hyprland (`hyprctl reload`), open a new Kitty window
+or reload Dunst (`dunstctl reload`) as appropriate. The Wofi shortcuts pick
+up changes on the next launch. See [integration details](docs/lunar-settings.md#desktop-integrations)
+for file ownership, reset and recovery.
 
 ![Lunar Settings showing a preview of the custom theme](assets/Lunar_Settings.png)
 

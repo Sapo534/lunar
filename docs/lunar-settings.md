@@ -12,9 +12,11 @@ with more space than a popup. Use a sidebar on wide screens and compact
 navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. Further presets come later.
 
-## Running v0.1
+## Running v0.3
 
-Use Quickshell with Qt 6 (tested with Quickshell 0.3.2). Deploy the
+Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
+(standard library only). The installer includes `qt6-imageformats` for
+gallery previews and `qt6ct` for Qt 6 integration. Deploy the
 `quickshell` Stow package, including `.local/bin` and `.local/share/applications`.
 Ensure `~/.local/bin` is in the desktop session's `PATH`. Launch with
 `lunar-settings`, the desktop entry or **Control Center → Settings**.
@@ -28,6 +30,86 @@ or resetting the palette selects Custom. **Language** includes a system
 default. **Apply** (`Ctrl+S`) saves changes across all pages. **Cancel**
 (`Esc`) or closing the window discards unapplied changes.
 
+## Desktop integrations
+
+All integrations start disabled. Upgrading from v0.1 or v0.2 requires no conversion:
+rerun the installer with the same package selection to link the new files.
+The **Windows** page previews geometry and opacity locally. Enable management
+to edit the controls. Active and inactive borders follow the accent and border
+colors. **Reset window settings** stages the shipped geometry and effects with
+management still enabled. Turn management off and apply to remove all overrides.
+Personal `hardware.lua` overrides still load last.
+
+In **Applications**, enable each client separately. Apply and quick theme changes
+in Control Center update the selected files. Draft previews never write native
+files or reload clients. The paths below are relative to `$XDG_CONFIG_HOME`.
+
+| Integration | Owned file | Activation |
+| --- | --- | --- |
+| Hyprland | `lunar/appearance.lua` | Lunar `hypr` package, Lua-capable Hyprland and `hyprctl reload` |
+| Kitty | `kitty/lunar-colors.conf` | Lunar `kitty` package; open a new terminal or reload its config |
+| Wofi | `lunar/wofi.css` | Next Super+R or Super+Space via Lunar `hypr` bindings; direct `wofi` keeps its default stylesheet |
+| Dunst | `dunst/dunstrc.d/90-lunar.conf` | User `dunst/dunstrc` and `dunstctl reload` or restart |
+| Wallpapers | `lunar/hyprpaper.conf` | Lunar `hypr` autostart, Hyprpaper 0.8 block syntax, next session |
+| Animations | `lunar/animations.lua` | Lunar `hypr` package and `hyprctl reload` |
+| Desktop environment | `lunar/toolkits.lua` | Lunar `hypr` package, next session |
+| GTK 3/4 | `lunar/gtk/gtk-{3,4}.0/settings.ini`, `gtk-{3,4}.0/gtk.css` | Next session; GTK reads the palette on application startup |
+| Qt 6 | `qt6ct/qt6ct.conf`, `lunar/qt-colors.conf` | Next session with the qt6ct platform theme |
+
+Turning a switch off and applying removes the corresponding generated file.
+Use the same activation steps to restore a client's original appearance.
+Unstowing the packages leaves these user files in place; disable sync before
+uninstalling if you want to remove them.
+
+## Personalization
+
+### Wallpapers
+
+The gallery lists the bundled `hypr/wallpaper.jpg`, `~/Pictures/Wallpapers`,
+`$XDG_DATA_HOME/lunar/wallpapers` (default `~/.local/share/lunar/wallpapers`)
+and assigned images. **Refresh** rescans these directories. **Open image…**
+accepts local JPEG, PNG, BMP and WebP files. The original image must stay
+available. Lunar checks extensions and file signatures, and rejects control
+characters, `#`, `$`, commas, braces and backslashes in Hyprpaper paths.
+Move or rename an incompatible file before assigning it.
+
+Select **All displays** to set the fallback, or a connector for an override.
+Choose cover, contain or tile. Saved connectors remain selectable when
+disconnected. **Clear assignment** removes only the selected entry. If only
+individual overrides remain, unassigned outputs use the bundled image when
+available. Clearing the last entry restores the normal Hyprpaper configuration
+on the next login. The gallery previews locally; Apply never stops a running
+wallpaper service. Unavailable images block changes to assignments until
+replaced or cleared. Unrelated edits remain available.
+
+### Desktop styles
+
+Qt supplies installed font families. Lunar discovers icon themes, Xcursor
+directories and Hyprcursor manifests in `~/.icons`, `$XDG_DATA_HOME/icons`
+and the `icons` directories under `$XDG_DATA_DIRS`. Theme names used in
+generated files accept letters, digits, spaces, underscores, dots, hyphens,
+parentheses and plus signs.
+
+GTK and Qt switches independently sync the palette, interface font and icons.
+GTK defaults use a private `XDG_CONFIG_DIRS` entry; personal `settings.ini`,
+desktop settings services and app-specific styles may take precedence. Qt 6
+uses `QT_QPA_PLATFORMTHEME=qt6ct` and Fusion. Lunar refuses to replace existing
+unmanaged GTK CSS and qt6ct files. Keep the corresponding integration off to
+retain personal files. Xcursor uses `XCURSOR_THEME` and `XCURSOR_SIZE`.
+Choosing a Hyprcursor theme sets `HYPRCURSOR_THEME` and `HYPRCURSOR_SIZE`;
+choose **System default** to remove that override. Both use the cursor size
+slider. **Reset desktop styles** clears the selections and disables integration.
+Start a new session after applying or resetting them.
+
+### Animations
+
+Choose windows, workspaces, layers, fades or borders. Each override applies to
+the group's corresponding Hyprland leaves. Adjust the duration, drag the two
+Bézier handles, use the four coordinate sliders or choose a curve preset.
+Editing activates an override. **Replay** animates a sample locally.
+Turning off the group restores its original timings and curves after Apply
+and `hyprctl reload`. No other groups change.
+
 ## Boundaries and data flow
 
 ```text
@@ -35,7 +117,8 @@ desktop entry / lunar-settings / Control Center
     -> lunar/settings.qml -> settings/ window, pages and editing session
     -> shared lunar/services/{Preferences,Theme,I18n}.qml
     -> temporary preview in the running Lunar shell
-    -> Apply -> XDG_CONFIG_HOME/lunar/settings.json -> watched by both processes
+    -> Apply -> scripts/lunar_apply.py -> selected native files
+        -> XDG_CONFIG_HOME/lunar/settings.json -> watched by both processes
 ```
 
 - `lunar/shell.qml` owns panels and shell IPC.
@@ -56,25 +139,71 @@ desktop entry / lunar-settings / Control Center
   (`en_US`, `ru_RU`, or empty for system) and optionally `palette`. Preserve
   unrelated keys. The existing flat `theme.json` supplies legacy custom colors
   until a palette is saved. Do not delete or rewrite it on startup.
+- Optional `sync` stores the `kitty`, `wofi` and `dunst` booleans. Optional
+  `hyprland` stores `enabled`, `shadow` and `blur` booleans, integer `border`,
+  `gapsIn`, `gapsOut`, `rounding`, `shadowRange`, `blurSize`, `blurPasses` and
+  integer percentages `activeOpacity` and `inactiveOpacity`. Disabled window
+  settings can be re-enabled later. Ranges are enforced in `lunar_apply.py`.
+- Optional `wallpapers` maps connector names (empty string for the fallback)
+  to `{path, fit}`. Optional `animations` maps `windows`, `workspaces`,
+  `layers`, `fade` and `border` to `duration` (50–2000 ms) and integer
+  `x1`, `y1`, `x2`, `y2` percentages (0–100). The renderer converts milliseconds
+  to Hyprland's deciseconds. Empty maps disable these integrations.
+- Optional `toolkits` stores `gtk`, `qt`, `cursorEnabled` switches, `font`,
+  `fontSize` (8–24 pt), `icons`, `cursor`, `hyprcursor` and `cursorSize`
+  (16–64 px). `scripts/discover.py` lists local resources on demand;
+  `scripts/personalization.py` validates options and renders owned files.
 - Palette roles: `background`, `surface`, `control`, `border`, `text`, `muted`,
   `accent`, `success`, `warning`, `error`. Use `#RRGGBB`; derive contrast,
   hover and secondary colors. Defaults belong in `Theme.qml`.
 - Hyprland uses preferred modes and automatic placement. It loads optional
   `$XDG_CONFIG_HOME/lunar/hardware.lua` last. Put trusted, machine-specific
   `hl.monitor`, `hl.device` and cursor `hl.env` calls there. On upgrades,
-  copy personalized rules there before replacing a previous config. Hyprpaper
-  uses `hypr/wallpaper.jpg`, a relative link to the repository artwork.
+  copy personalized rules there before replacing a previous config. The
+  default `hypr/wallpaper.jpg` is a relative link to the repository artwork.
   Never export hardware settings in a visual profile by default.
+
+## Saving and recovery
+
+The editor and shell send the original file text, draft and active palette over
+stdin to a short-lived Python process. The writer locks `lunar/.apply.lock`,
+checks the baseline, validates types, ranges and six-digit colors, and renders
+fixed templates. It verifies changed Lua fragments with `Hyprland --verify-config`
+in isolation. Existing native files must carry Lunar's generated header.
+Keep `$XDG_CONFIG_HOME`, `lunar` and output directories free of directory
+symlinks, including folded Stow links. Individual managed files must be regular
+files. For an older installation where `~/.config/kitty` and `~/.config/dunst`
+link to this checkout as whole directories, run `./install.sh --no-deps kitty dunst`
+from the checkout to relink just their files. A missing dependency, conflicting file, failed check or write error
+leaves the draft available. Resolve the cause and retry. A concurrent change
+requires Cancel and a fresh edit.
+
+Each replacement is staged on the destination filesystem. Hard links retain the
+previous versions during the operation. The writer checks for external edits
+again before publishing, replaces `settings.json` last and rolls back earlier
+replacements on an exception. Atomicity is per file. Power loss or killing the
+writer mid-transaction can leave mixed versions; check the saved settings and
+reapply the affected integrations. Direct edits to `settings.json` refresh the
+UI; native generation runs only when saving through Lunar.
 
 ## Future integrations
 
-The QML frontend owns navigation and drafts. Introduce a small Python standard
-library backend when native configuration generation is needed. Render only
-owned files, validate before replacement and keep the last working state.
-Do not parse and rewrite arbitrary user Lua. Give each integration an opt-out.
-Kitty, Wofi, Dunst, GTK and Qt synchronization is required; some clients need
-a restart. Monitor changes need a separate watchdog and timed rollback, not
-a timer in a window that may disappear.
+Keep navigation and drafts in QML. Render only owned files and give each
+integration an opt-out.
+Monitor changes need an independent watchdog and timed rollback.
+
+## Automated checks
+
+Run `pytest -q` as a regular user with GNU Stow, Quickshell and Hyprland
+installed. `tests/test_settings.py` copies the QML tree to a disposable home,
+inserts a test-only IPC probe, and runs the editor offscreen with a minimal
+preview receiver. No bar or desktop services are started. The tests cover
+both languages, narrow and wide layouts, staged changes, disconnects, invalid
+input, concurrent edits, retries, integration switches and two simulated displays.
+`tests/test_appearance.py` injects validation and replacement failures.
+`tests/test_personalization.py` checks resource discovery, native output,
+input validation, offline images, personal files and reset. Tests requiring Quickshell
+or Hyprland skip when the executable is missing.
 
 ## Acceptance checks for the foundation
 

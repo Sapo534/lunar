@@ -1,7 +1,10 @@
 local mainMod = "SUPER"
 local terminal = "kitty"
 local fileManager = "thunar"
-local menu = "wofi --show drun"
+-- Wofi loads a single stylesheet. Check the optional one on each launch.
+local menu = [[sh -c 'style="${XDG_CONFIG_HOME:-$HOME/.config}/lunar/wofi.css"
+if [ -f "$style" ]; then exec wofi --show drun --style "$style"; fi
+exec wofi --show drun']]
 
 -- System binds and software launch
 -- hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("wlogout"))

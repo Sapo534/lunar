@@ -63,6 +63,17 @@ def test_update_from_folded_stow_tree(home: Path) -> None:
     assert not (home / ".dotfiles-backup").exists()
 
 
+def test_unfold_client_directories_for_generated_palettes(home: Path) -> None:
+    config = home / ".config"
+    config.mkdir()
+    subprocess.run(["stow", "-d", ROOT, "-t", home, "kitty", "dunst"], check=True)
+    assert (config / "kitty").is_symlink() and (config / "dunst").is_symlink()
+    run("--no-deps", "kitty", "dunst")
+    for package, filename in (("kitty", "kitty.conf"), ("dunst", "dunstrc")):
+        assert not (config / package).is_symlink()
+        assert (config / package / filename).samefile(ROOT / package / ".config" / package / filename)
+
+
 def test_install_only_missing_dependencies_and_convert_absolute_link(home: Path) -> None:
     config = home / ".config/kitty/kitty.conf"
     config.parent.mkdir(parents=True)

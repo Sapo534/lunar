@@ -70,7 +70,7 @@ for pkg in "${packages[@]}"; do
                      grim slurp satty wl-clipboard cliphist playerctl brightnessctl wireplumber)
       ;;
     quickshell)
-      dependencies+=(quickshell qt6-svg pipewire-audio wireplumber libnotify sound-theme-freedesktop
+      dependencies+=(quickshell python qt6-svg qt6ct qt6-imageformats pipewire-audio wireplumber libnotify sound-theme-freedesktop
                      brightnessctl upower networkmanager nm-connection-editor bluez
                      wl-clipboard cliphist noto-fonts-emoji ttf-jetbrains-mono-nerd)
       ;;

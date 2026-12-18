@@ -15,6 +15,7 @@ Singleton {
     property bool directoryReady: false
     property bool ready: false
     property var saved: ({})
+    property var sourceText: null
     property var draft: null
     property var pending: null
     property bool conflict: false
@@ -23,15 +24,24 @@ Singleton {
     readonly property string language: draft?.language ?? saved.language ?? ""
     readonly property string theme: draft?.theme ?? saved.theme ?? "dark"
     readonly property var palette: draft?.palette ?? saved.palette ?? null
+    readonly property var hyprland: draft?.hyprland ?? saved.hyprland ?? ({})
+    readonly property var sync: draft?.sync ?? saved.sync ?? ({})
+    readonly property var wallpapers: draft?.wallpapers ?? saved.wallpapers ?? ({})
+    readonly property var animations: draft?.animations ?? saved.animations ?? ({})
+    readonly property var toolkits: draft?.toolkits ?? saved.toolkits ?? ({})
+    readonly property bool previewing: !!draft && ("theme" in draft || "palette" in draft || "language" in draft)
 
     // The editor stages a delta. Quick controls commit immediately.
     function change(patch) {
         if (!writable) return
         const next = Object.assign({}, draft, patch)
-        const baseline = Object.assign({ theme: "dark", language: "" }, saved)
+        const baseline = Object.assign({ theme: "dark", language: "", wallpapers: {}, animations: {}, toolkits: {} }, saved)
+        if (!saved.hyprland && next.hyprland?.enabled === false) delete next.hyprland
+        if (!saved.sync && next.sync && !Object.values(next.sync).some(Boolean)) delete next.sync
         for (const key of Object.keys(next))
             if (JSON.stringify(next[key]) === JSON.stringify(baseline[key])) delete next[key]
         draft = Object.keys(next).length ? next : null
+        if (!draft) error = ""
         if (!editor) apply()
     }
 
@@ -43,13 +53,16 @@ Singleton {
 
     function apply() {
         if (!ready || pending || conflict || !draft) return
+        error = ""
         pending = Object.assign({}, saved, draft)
-        file.setText(JSON.stringify(pending, null, 2) + "\n")
+        writer.request = JSON.stringify({ baseline: sourceText, draft, colors: Theme.colors }) + "\n"
+        writer.running = true
     }
 
-    function load(data) {
+    function load(data, source) {
         if (editor && draft && !pending && JSON.stringify(saved) !== JSON.stringify(data))
             conflict = true
+        sourceText = source
         saved = data
         ready = true
         error = ""
@@ -61,6 +74,33 @@ Singleton {
     }
 
     Process {
+        id: writer
+        property string request
+        command: ["/usr/bin/env", "python", "-B", Quickshell.shellPath("scripts/lunar_apply.py")]
+        stdinEnabled: true
+        onStarted: write(request)
+        onExited: (code, status) => {
+            if (code === 0 && status === 0) {
+                root.saved = root.pending
+                root.pending = null
+                root.cancel()
+                root.ready = false
+                file.reload()
+                return
+            }
+            root.pending = null
+            if (!root.editor) root.cancel()
+            if (code === 10) {
+                root.conflict = root.editor
+                file.reload()
+            } else {
+                root.error = code === 4 ? "Linked configuration directory. Reinstall the affected Stow package."
+                    : code === 3 ? "Check settings and managed files" : "Could not save settings"
+            }
+        }
+    }
+
+    Process {
         running: true
         command: ["mkdir", "-p", root.dir]
         onExited: code => {
@@ -69,35 +109,33 @@ Singleton {
         }
     }
 
+    // Staging a hard-link backup and replacing the file can generate a burst
+    // of notifications. Read the final path once the replacement settles.
+    Timer {
+        id: refresh
+        interval: 50
+        onTriggered: if (!root.pending) file.reload()
+    }
+
     FileView {
         id: file
         path: root.directoryReady ? root.dir + "/settings.json" : ""
         watchChanges: true
-        atomicWrites: true
         printErrors: false
-        onFileChanged: if (!root.pending) reload()
+        onFileChanged: if (!root.pending) refresh.restart()
         onLoadFailed: error => {
-            if (error === FileViewError.FileNotFound) root.load({})
+            if (error === FileViewError.FileNotFound) root.load({}, null)
             else if (path) root.readError()
         }
         onLoaded: {
             try {
-                const data = JSON.parse(text())
+                const source = text()
+                const data = JSON.parse(source)
                 if (!data || typeof data !== "object" || Array.isArray(data)) root.readError()
-                else root.load(data)
+                else root.load(data, source)
             } catch (e) {
                 root.readError()
             }
-        }
-        onSaved: {
-            root.saved = root.pending
-            root.pending = null
-            root.cancel()
-        }
-        onSaveFailed: {
-            root.pending = null
-            if (!root.editor) root.cancel()
-            root.error = "Could not save settings"
         }
     }
 }

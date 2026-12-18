@@ -14,6 +14,7 @@ See [architecture and acceptance checks](lunar-settings.md).
       live preview, reset, cancel, apply and persistence.
 - [x] Keep quick controls in Control Center and link to the full editor.
 - [x] Exercise the two-process workflow and compatibility with existing preferences.
+- [x] Automate offscreen editor, preview, crash recovery and failed-write retry tests.
 
 ## Automatic installation
 
@@ -23,15 +24,15 @@ See [architecture and acceptance checks](lunar-settings.md).
 
 ## v0.2 — Appearance
 
-- [ ] Hyprland borders, opacity, gaps, rounding, shadows and blur.
-- [ ] Validated generation and rollback for application-specific settings.
-- [ ] Per-application palette synchronization: Kitty, Wofi, Dunst.
+- [x] Hyprland borders, opacity, gaps, rounding, shadows and blur.
+- [x] Validated generation and rollback for application-specific settings.
+- [x] Per-application palette synchronization: Kitty, Wofi, Dunst.
 
 ## v0.3 — Personalization
 
-- [ ] Wallpaper gallery, per-output selection and scaling.
-- [ ] Discover fonts, icons and cursor themes. Integrate GTK and Qt.
-- [ ] Animation preview, timing and Bézier editor.
+- [x] Wallpaper gallery, per-output selection and scaling.
+- [x] Discover fonts, icons and cursor themes. Integrate GTK and Qt.
+- [x] Animation preview, timing and Bézier editor.
 
 ## v0.4 — Displays
 
