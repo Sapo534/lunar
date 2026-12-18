@@ -10,7 +10,8 @@ language controls and opens the full editor from Control Center.
 The design uses Lunar's monospace type, semantic colors and restrained borders
 with more space than a popup. Use a sidebar on wide screens and compact
 navigation on small screens. Content must scroll at high scale and support
-English and Russian. Only expose working pages. Further presets come later.
+English and Russian. Only expose working pages. See the [roadmap](TODO.md)
+for planned features.
 
 ## Running v0.3
 
@@ -186,11 +187,50 @@ writer mid-transaction can leave mixed versions; check the saved settings and
 reapply the affected integrations. Direct edits to `settings.json` refresh the
 UI; native generation runs only when saving through Lunar.
 
-## Future integrations
+## Planned features
 
-Keep navigation and drafts in QML. Render only owned files and give each
-integration an opt-out.
-Monitor changes need an independent watchdog and timed rollback.
+The [roadmap](TODO.md) tracks work after v0.3. Keep navigation and drafts in
+QML. Render only owned files and give each integration an opt-out.
+
+### Displays and shell (v0.4–v0.5)
+
+Before trying a display layout, save the working configuration and start an
+independent watchdog. Require confirmation within 15 seconds. Test timeout,
+editor termination and unplugging a display during confirmation. Keep at
+least one connected output active. Store display layouts locally.
+
+Use the existing preview, Apply and Cancel flow for panel and widget changes.
+Verify that canceling a rearrangement restores the previous layout on every
+screen.
+
+### Portable appearance profiles (v0.6)
+
+Export only visual settings. Exclude hardware rules, monitor identifiers,
+absolute home paths, shortcuts and startup commands. On import, validate the
+profile version and values, report unavailable assets and show a draft before
+writing files. Test the same profile on a second machine with different
+displays and fonts.
+
+Keep personal profiles outside the checkout. A maintainer can explicitly add
+an exported preset to the repository as the default for new installs. Upgrades
+must preserve the user's selected profile and local overrides. A palette
+generated from a wallpaper should open in the existing palette editor for
+review.
+
+### Shortcuts and system settings (v0.7–v0.8)
+
+Check shortcut conflicts before Apply. Keep startup programs and their
+arguments separate and never pass user input to a shell interpreter. Preserve
+personal Lua rules. Show device and power options only when supported, and
+handle devices disappearing while the editor is open.
+
+### Quality and release (v0.9–v1.0)
+
+Measure the long-running shell separately from the on-demand editor. Check
+that diagnostics identify the failing integration without exposing personal
+data. Before release, test migration and recovery with older settings and
+profiles, including an interrupted upgrade. Verify that users can restore the
+last working configuration.
 
 ## Automated checks
 

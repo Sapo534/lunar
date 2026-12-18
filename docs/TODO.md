@@ -1,7 +1,8 @@
 # Lunar Settings roadmap
 
 Track shipped work with `[x]`. Keep incomplete features out of the visible UI.
-See [architecture and acceptance checks](lunar-settings.md).
+See [architecture and acceptance checks](lunar-settings.md) and
+[design constraints for planned features](lunar-settings.md#planned-features).
 
 ## v0.1 — Foundation
 
@@ -36,15 +37,47 @@ See [architecture and acceptance checks](lunar-settings.md).
 
 ## v0.4 — Displays
 
-- [ ] Discover capabilities, arrange outputs, handle hotplug and identical displays.
-- [ ] Mode, rotation, scale, HDR and VRR with independent 15-second rollback.
+- [ ] Discover connected displays and their supported resolutions and refresh rates.
+- [ ] Arrange displays by dragging them. Handle hotplug and identical models.
+- [ ] Configure resolution, refresh rate, rotation, scale, HDR and VRR per output.
+- [ ] Restore the last working layout after 15 seconds without confirmation,
+      even if the editor exits.
 
 ## v0.5 — Shell
 
-- [ ] Panel layout, drag-and-drop widgets and workspace indicators.
-- [ ] Window behavior and notification styling.
+- [ ] Configure panel placement and reorder widgets by dragging them.
+- [ ] Customize workspace indicators, window behavior and notification styling.
+
+## v0.6 — Personalization+
+
+- [ ] Save and switch between named appearance profiles and built-in presets.
+- [ ] Export a portable profile to one file. Validate and preview it on import.
+- [ ] Let maintainers ship an exported profile as the default for new installs.
+- [ ] Generate a palette from a wallpaper and let users edit it before applying.
+
+## v0.7 — Keybindings
+
+- [ ] Browse, record, edit and reset keyboard shortcuts.
+- [ ] Identify conflicting shortcuts and show the affected actions before saving.
+- [ ] Manage applications that start with the Hyprland session.
+
+## v0.8 — System
+
+- [ ] Configure mouse and touchpad behavior per device.
+- [ ] Manage keyboard layouts and layout switching.
+- [ ] Expose power-saving options supported by the current system.
+
+## v0.9 — Polish
+
+- [ ] Measure startup time and idle resource use, then address bottlenecks.
+- [ ] Check keyboard navigation, focus visibility, contrast and high-DPI layouts
+      in English and Russian.
+- [ ] Add diagnostics for missing dependencies and configuration failures.
+- [ ] Fix regressions and cover each fix with a test.
 
 ## v1.0 — Release
 
-- [ ] Portable profile import/export, built-in presets, migration and recovery.
-- [ ] Test on multiple machines and document supported configurations.
+- [ ] Migrate saved settings and profiles across versions and verify recovery
+      from interrupted upgrades.
+- [ ] Test fresh installs, upgrades and removal on multiple machines.
+- [ ] Document supported configurations, known limitations and recovery steps.
