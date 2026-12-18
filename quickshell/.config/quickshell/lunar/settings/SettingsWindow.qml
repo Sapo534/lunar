@@ -10,7 +10,7 @@ import "../services"
 Window {
     id: window
     required property bool previewConnected
-    readonly property bool narrow: width < 780 || height < 600
+    readonly property bool narrow: width < 780 || height < 620
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
@@ -21,7 +21,8 @@ Window {
         { title: "Desktop styles", icon: "styles", hint: "Choose fonts, icons and cursors. Start a new Hyprland session after applying." },
         { title: "Animations", icon: "curve", hint: "Preview the timing and easing of Hyprland animations." },
         { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." },
-        { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." }
+        { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." },
+        { title: "Panel", icon: "panel", hint: "Preview the panel on all displays. Some widgets appear only when in use." }
     ]
     property int page: 0
     readonly property bool displayPage: page === 8
@@ -185,7 +186,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.4"
+                    text: "Lunar Settings  /  0.5"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11
@@ -284,6 +285,10 @@ Window {
                     DisplaysPage {
                         id: displays
                         visible: window.displayPage
+                        Layout.fillWidth: true
+                    }
+                    PanelPage {
+                        visible: window.page === 9
                         Layout.fillWidth: true
                     }
                     ColumnLayout {

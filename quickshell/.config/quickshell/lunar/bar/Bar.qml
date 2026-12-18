@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
@@ -24,7 +25,15 @@ PanelWindow {
     signal toggleRequested(int which)
     signal closeRequested(int which)
 
-    anchors { top: true; left: true; right: true }
+    anchors { top: !barRow.atBottom; bottom: barRow.atBottom; left: true; right: true }
+
+    function popupX(center: real, popupWidth: real): int {
+        return Math.round(Math.max(12, Math.min(center - popupWidth / 2, width - popupWidth - 12)))
+    }
+
+    function popupY(popupHeight: real): int {
+        return barRow.atBottom ? -popupHeight - 8 : height + 8
+    }
 
     // Без этого попапы бара не получают клавиатурный фокус и поля ввода молчат
     WlrLayershell.keyboardFocus: popup !== Bar.Closed
@@ -76,13 +85,14 @@ PanelWindow {
     ControlCenter {
         id: cc
         barWindow: bar
+        centerX: barRow.centerOf(centerButton)
         open: bar.popup === Bar.Center
         onRequestClose: bar.closeRequested(Bar.Center)
     }
 
     ClipboardPopup {
         barWindow: bar
-        centerX: barRow.x + clipboardButton.x + clipboardButton.width / 2
+        centerX: barRow.centerOf(clipboardButton)
         open: bar.popup === Bar.Clipboard
         onRequestClose: bar.closeRequested(Bar.Clipboard)
     }
@@ -90,7 +100,7 @@ PanelWindow {
     VolumePopup {
         id: volume
         barWindow: bar
-        centerX: barRow.x + volButton.x + volButton.width / 2
+        centerX: barRow.centerOf(volButton)
         open: bar.popup === Bar.Volume
         onRequestClose: bar.closeRequested(Bar.Volume)
     }
@@ -98,13 +108,14 @@ PanelWindow {
     MonitorPopup {
         id: monitor
         barWindow: bar
-        centerX: barRow.x + stats.x + stats.width / 2
+        centerX: barRow.centerOf(stats)
         open: bar.popup === Bar.Monitor
         onRequestClose: bar.closeRequested(Bar.Monitor)
     }
 
     PlayerPopup {
         barWindow: bar
+        centerX: barRow.centerOf(playerButton)
         player: bar.player
         open: bar.popup === Bar.Player && bar.player !== null
         onRequestClose: bar.closeRequested(Bar.Player)
@@ -116,6 +127,7 @@ PanelWindow {
 
     ClockPopup {
         barWindow: bar
+        centerX: barRow.centerOf(clockButton)
         svc: bar.svc
         hold: bar.hold
         open: bar.popup === Bar.Clock
@@ -128,15 +140,21 @@ PanelWindow {
         border.width: 1
         border.color: Theme.border
 
-        RowLayout {
+        PanelRow {
             id: barRow
             anchors.fill: parent
             anchors.leftMargin: 18
             anchors.rightMargin: 18
-            spacing: 16
+            widgets: ({
+                center: centerButton, workspaces: workspaceRow, window: windowSlot,
+                player: playerButton, tray: tray, stats: stats, clipboard: clipboardButton,
+                volume: volButton, clock: clockButton
+            })
 
             Rectangle {
-                Layout.alignment: Qt.AlignVCenter
+                id: centerButton
+                x: barRow.positions.center ?? 0
+                anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: userText.implicitWidth + 18
                 implicitHeight: 26
                 radius: 4
@@ -164,8 +182,10 @@ PanelWindow {
 
             // Workspaces: Hyprland keeps this model live, no manual refresh needed
             Row {
+                id: workspaceRow
+                x: barRow.positions.workspaces ?? 0
                 spacing: 5
-                Layout.alignment: Qt.AlignVCenter
+                anchors.verticalCenter: parent.verticalCenter
 
                 Repeater {
                     model: Array.from(Hyprland.workspaces.values).sort((a, b) => {
@@ -177,17 +197,25 @@ PanelWindow {
                     })
 
                     delegate: Rectangle {
+                        id: workspace
                         required property var modelData
                         readonly property bool isActive: modelData.id === Hyprland.focusedWorkspace?.id
+                        readonly property bool dots: Preferences.panel.indicator === "dots"
 
-                        width: 28
+                        width: dots ? 20 : Math.max(28, Math.min(112, label.implicitWidth + 12))
                         height: 26
-                        radius: 4
+                        radius: dots ? 10 : 4
                         color: isActive ? Theme.accent : Theme.control
 
                         Text {
+                            id: label
                             anchors.centerIn: parent
-                            text: modelData.id > 0 ? modelData.id : "S"
+                            width: parent.width - 8
+                            horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            text: workspace.dots ? "●" : Preferences.panel.indicator === "names"
+                                ? workspace.modelData.name : workspace.modelData.id > 0 ? workspace.modelData.id : "S"
                             color: parent.isActive ? Theme.accentText : Theme.muted
                             font.family: "monospace"
                             font.pixelSize: 12
@@ -196,44 +224,44 @@ PanelWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: modelData.activate()
+                            onClicked: workspace.modelData.activate()
                         }
                     }
                 }
             }
 
-            Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 20
-                Layout.alignment: Qt.AlignVCenter
-                color: Theme.border
-            }
-
-            // Keep the tray in place while the centered player limits the title.
             Item {
                 id: windowSlot
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                x: barRow.positions.window ?? 0
+                width: barRow.positions.titleWidth
+                height: parent.height
+                clip: true
 
                 RowLayout {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: playerButton.visible
-                        ? Math.max(0, Math.min(windowSlot.width, playerButton.x - barRow.x - windowSlot.x - barRow.spacing))
-                        : windowSlot.width
+                    anchors.fill: parent
                     spacing: 8
-                    clip: true
+
+                    Rectangle {
+                        implicitWidth: 1
+                        implicitHeight: 20
+                        color: Theme.border
+                    }
 
                     Text {
+                        visible: Preferences.panel.title !== "title"
                         text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || I18n.t("DESKTOP")
+                        textFormat: Text.PlainText
                         color: Theme.text
                         font.family: "monospace"
                         font.pixelSize: 11
                         elide: Text.ElideRight
-                        Layout.maximumWidth: 130
+                        Layout.fillWidth: Preferences.panel.title === "app"
+                        Layout.maximumWidth: Layout.fillWidth ? windowSlot.width : 130
                         Layout.alignment: Qt.AlignVCenter
                     }
 
                     Text {
+                        visible: Preferences.panel.title !== "app"
                         text: bar.tl?.title || I18n.t("No active window")
                         textFormat: Text.PlainText
                         maximumLineCount: 1
@@ -249,8 +277,10 @@ PanelWindow {
 
             // Tray
             Row {
+                id: tray
+                x: barRow.positions.tray ?? 0
                 spacing: 10
-                Layout.alignment: Qt.AlignVCenter
+                anchors.verticalCenter: parent.verticalCenter
 
                 Repeater {
                     model: SystemTray.items
@@ -282,7 +312,7 @@ PanelWindow {
                                 if (!item.hasMenu)
                                     return
                                 // null = scene coordinates (bar is a window, not an Item)
-                                const pos = trayEntry.mapToItem(null, 0, trayEntry.height)
+                                const pos = trayEntry.mapToItem(null, 0, barRow.atBottom ? 0 : trayEntry.height)
                                 item.display(bar, pos.x, pos.y)
                             }
 
@@ -305,26 +335,30 @@ PanelWindow {
             }
             BarStats {
                 id: stats
-                Layout.alignment: Qt.AlignVCenter
+                x: barRow.positions.stats ?? 0
+                anchors.verticalCenter: parent.verticalCenter
                 open: monitor.open
                 onClicked: bar.toggleRequested(Bar.Monitor)
             }
             IconButton {
                 id: clipboardButton
-                Layout.alignment: Qt.AlignVCenter
+                x: barRow.positions.clipboard ?? 0
+                anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: 32
                 implicitHeight: 26
                 glyph: "clipboard"
                 icon.width: 17
                 icon.height: 17
                 text: I18n.t("Clipboard history") + " (Super+Shift+V)"
+                Controls.ToolTip.visible: false
                 active: bar.popup === Bar.Clipboard
                 onClicked: bar.toggleRequested(Bar.Clipboard)
             }
             // Click = mixer, wheel = output volume, middle = mute output.
             Rectangle {
                 id: volButton
-                Layout.alignment: Qt.AlignVCenter
+                x: barRow.positions.volume ?? 0
+                anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: volText.implicitWidth + 18
                 implicitHeight: 26
                 radius: 4
@@ -366,7 +400,9 @@ PanelWindow {
 
             // Дата + время одной кнопкой: клик = меню (календарь / часы)
             ClockButton {
-                Layout.alignment: Qt.AlignVCenter
+                id: clockButton
+                x: barRow.positions.clock ?? 0
+                anchors.verticalCenter: parent.verticalCenter
                 svc: bar.svc
                 now: clock.date
                 open: bar.popup === Bar.Clock
@@ -375,15 +411,16 @@ PanelWindow {
                     bar.toggleRequested(Bar.Clock)
                 }
             }
-        }
-        PlayerButton {
-            id: playerButton
-            iconName: bar.source.icon
-            iconUrl: bar.source.url
-            anchors.centerIn: parent
-            player: bar.player
-            open: bar.popup === Bar.Player
-            onClicked: bar.toggleRequested(Bar.Player)
+            PlayerButton {
+                id: playerButton
+                x: barRow.positions.player ?? 0
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: bar.source.icon
+                iconUrl: bar.source.url
+                player: bar.player
+                open: bar.popup === Bar.Player
+                onClicked: bar.toggleRequested(Bar.Player)
+            }
         }
     }
 }

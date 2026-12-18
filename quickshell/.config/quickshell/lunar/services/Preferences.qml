@@ -29,13 +29,22 @@ Singleton {
     readonly property var wallpapers: draft?.wallpapers ?? saved.wallpapers ?? ({})
     readonly property var animations: draft?.animations ?? saved.animations ?? ({})
     readonly property var toolkits: draft?.toolkits ?? saved.toolkits ?? ({})
-    readonly property bool previewing: !!draft && ("theme" in draft || "palette" in draft || "language" in draft)
+    readonly property var behavior: draft?.behavior ?? saved.behavior ?? ({})
+    readonly property var notifications: draft?.notifications ?? saved.notifications ?? ({})
+    readonly property var panel: draft?.panel ?? saved.panel ?? ({})
+    readonly property var widgets: ["center", "workspaces", "window", "player", "tray", "stats", "clipboard", "volume", "clock"]
+    // A malformed external edit must not remove or duplicate a widget.
+    readonly property var panelOrder: Array.isArray(panel.order) && panel.order.length === widgets.length
+        && widgets.every(key => panel.order.includes(key)) ? panel.order : widgets
+    readonly property bool previewing: !!draft && ("theme" in draft || "palette" in draft
+        || "language" in draft || "panel" in draft)
 
     // The editor stages a delta. Quick controls commit immediately.
     function change(patch) {
         if (!writable) return
         const next = Object.assign({}, draft, patch)
-        const baseline = Object.assign({ theme: "dark", language: "", wallpapers: {}, animations: {}, toolkits: {} }, saved)
+        const baseline = Object.assign({ theme: "dark", language: "", wallpapers: {}, animations: {},
+            toolkits: {}, panel: {}, behavior: {}, notifications: {} }, saved)
         if (!saved.hyprland && next.hyprland?.enabled === false) delete next.hyprland
         if (!saved.sync && next.sync && !Object.values(next.sync).some(Boolean)) delete next.sync
         for (const key of Object.keys(next))

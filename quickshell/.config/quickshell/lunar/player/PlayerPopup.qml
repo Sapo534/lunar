@@ -9,6 +9,7 @@ PopupWindow {
     id: pp
 
     required property var barWindow
+    required property real centerX
     property var player: null
     property bool open: false
     property bool hold: false   // true на время скриншота
@@ -47,8 +48,8 @@ PopupWindow {
     }
 
     anchor.window: barWindow
-    anchor.rect.x: (barWindow.width - width) / 2
-    anchor.rect.y: barWindow.height + 8
+    anchor.rect.x: barWindow.popupX(centerX, width)
+    anchor.rect.y: barWindow.popupY(height)
 
     implicitWidth: 440
     implicitHeight: col.implicitHeight + 36

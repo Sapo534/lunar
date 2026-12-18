@@ -15,11 +15,41 @@ ColumnLayout {
         blur: true, blurSize: 5, blurPasses: 3
     })
     readonly property var style: Object.assign({}, defaults, Preferences.hyprland)
+    readonly property var behavior: Preferences.behavior
 
     function update(key, value) {
         const next = Object.assign({}, style)
         next[key] = value
         Preferences.change({ hyprland: next })
+    }
+
+    Panel {
+        Layout.fillWidth: true
+        SwitchRow {
+            text: I18n.t("Manage window behavior")
+            active: !!page.behavior.layout
+            onSelected: value => Preferences.change({ behavior: value ? { layout: "dwindle", followMouse: 1 } : {} })
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: !!page.behavior.layout
+            Hint { text: I18n.t("Window layout") }
+            Choice {
+                Accessible.name: I18n.t("Window layout")
+                model: [I18n.t("Dwindle (split tiles)"), I18n.t("Master (main window and stack)")]
+                currentIndex: page.behavior.layout === "master" ? 1 : 0
+                onActivated: index => Preferences.change({ behavior: {
+                    layout: index ? "master" : "dwindle", followMouse: page.behavior.followMouse
+                } })
+            }
+            SwitchRow {
+                text: I18n.t("Focus follows the pointer")
+                active: page.behavior.followMouse === 1
+                onSelected: value => Preferences.change({ behavior: {
+                    layout: page.behavior.layout, followMouse: value ? 1 : 0
+                } })
+            }
+        }
     }
 
     Panel {

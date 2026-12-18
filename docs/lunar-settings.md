@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.4
+## Running v0.5
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -63,6 +63,34 @@ Turning a switch off and applying removes the corresponding generated file.
 Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
+
+## Shell controls
+
+Version 0.5 requires no new dependencies or data migration. As on any upgrade,
+relink the `quickshell` package to include new QML files. Save open drafts
+before updating a running shell: Quickshell can reload changed sources.
+
+**Panel** applies one layout to all screens. Choose the top or bottom edge,
+numbers, dots or names for workspaces, and the application, title or both for
+the active window. Drag a widget by its label or use the up/down buttons.
+The first entry is leftmost. The active window occupies spare width. The
+player stays centered when it follows the window and there is room. Each
+screen skips unavailable widgets without changing the saved order. Drag
+the panel horizontally if the fixed widgets exceed the screen width.
+
+The running shell previews these changes on every screen. Cancel or closing
+the editor restores the saved panel. **Reset panel** stages the shipped
+layout. Without a running shell the editor can still save the arrangement.
+
+- **Windows → Manage window behavior** independently controls Dwindle or
+  Master tiling and pointer focus. Turning it off removes those overrides.
+  Apply and run `hyprctl reload`. Appearance settings share `appearance.lua`
+  and remain active until disabled separately.
+- **Applications → Style Dunst notifications** controls corner, width, radius
+  and border. The local sample uses the bundled normal urgency colors unless
+  palette sync is on. Apply and run `dunstctl reload`. Disable styling to
+  restore the base geometry. The Dunst palette switch works independently;
+  disabling both removes the generated drop-in.
 
 ## Displays
 
@@ -206,6 +234,18 @@ desktop entry / lunar-settings / Control Center
   `layers`, `fade` and `border` to `duration` (50–2000 ms) and integer
   `x1`, `y1`, `x2`, `y2` percentages (0–100). The renderer converts milliseconds
   to Hyprland's deciseconds. Empty maps disable these integrations.
+- Optional `panel` contains `edge` (`top` or `bottom`), `indicator` (`numbers`,
+  `dots` or `names`), `title` (`both`, `app` or `title`) and `order`. The first
+  value of each list is the default. The default order is `center`, `workspaces`,
+  `window`, `player`, `tray`, `stats`, `clipboard`, `volume`, `clock`. A custom
+  order must include each exactly once. Invalid orders display the default;
+  reset the panel before saving to repair a malformed layout.
+- Optional `behavior` contains `layout` (`dwindle` or `master`) and integer
+  `followMouse` (0 or 1). Optional `notifications` contains `origin`
+  (`top-left`, `top-right`, `bottom-left`, `bottom-right`) and integer pixels
+  for `width` (240–600), `radius` (0–32) and `frame` (0–8). Empty objects
+  disable each override. These share the existing managed-file checks and
+  rollback with appearance and palette sync.
 - Optional `toolkits` stores `gtk`, `qt`, `cursorEnabled` switches, `font`,
   `fontSize` (8–24 pt), `icons`, `cursor`, `hyprcursor` and `cursorSize`
   (16–64 px). `scripts/discover.py` lists local resources on demand;
@@ -245,14 +285,8 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.4. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.5. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
-
-### Shell (v0.5)
-
-Use the existing preview, Apply and Cancel flow for panel and widget changes.
-Verify that canceling a rearrangement restores the previous layout on every
-screen.
 
 ### Portable appearance profiles (v0.6)
 
@@ -294,8 +328,10 @@ input, concurrent edits, retries, integration switches and two simulated display
 `tests/test_appearance.py` injects validation and replacement failures.
 `tests/test_personalization.py` checks resource discovery, native output,
 input validation, offline images, personal files and reset. `tests/test_displays.py`
-checks discovery, validation, hotplug, rollback and persistence. The drag test
-uses Qt 6 `qmltestrunner` offscreen. The editor test uses a mock `hyprctl` to
+checks discovery, validation, hotplug, rollback and persistence. The drag tests
+use Qt 6 `qmltestrunner` offscreen. Two panel rows with different widths and
+player visibility check ordering, cancellation, saving and editor exit. The
+editor test uses a mock `hyprctl` to
 exercise confirmation and crash recovery. Tests requiring Quickshell,
 Hyprland or Qt Quick Test skip when the corresponding executable is missing.
 

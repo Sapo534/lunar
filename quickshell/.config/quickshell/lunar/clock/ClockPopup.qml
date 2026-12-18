@@ -11,6 +11,7 @@ PopupWindow {
     id: cp
 
     required property var barWindow
+    required property real centerX
     required property var svc
     property bool open: false
     property bool hold: false      // true на время скриншота: отпускаем grab, чтобы не закрыться
@@ -39,8 +40,8 @@ PopupWindow {
     }
 
     anchor.window: barWindow
-    anchor.rect.x: barWindow.width - width - 12
-    anchor.rect.y: barWindow.height + 8
+    anchor.rect.x: barWindow.popupX(centerX, width)
+    anchor.rect.y: barWindow.popupY(height)
 
     implicitWidth: 400
     implicitHeight: 580

@@ -15,8 +15,8 @@ PopupWindow {
     signal requestClose()
 
     anchor.window: barWindow
-    anchor.rect.x: Math.round(Math.max(12, Math.min(centerX - width / 2, barWindow.width - width - 12)))
-    anchor.rect.y: barWindow.height + 8
+    anchor.rect.x: barWindow.popupX(centerX, width)
+    anchor.rect.y: barWindow.popupY(height)
     implicitWidth: barWindow.screen ? Math.min(preferredWidth, barWindow.screen.width - 24) : preferredWidth
     implicitHeight: barWindow.screen
         ? Math.min(preferredHeight, barWindow.screen.height - barWindow.height - 24) : preferredHeight

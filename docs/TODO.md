@@ -46,8 +46,8 @@ See [architecture and acceptance checks](lunar-settings.md) and
 
 ## v0.5 — Shell
 
-- [ ] Configure panel placement and reorder widgets by dragging them.
-- [ ] Customize workspace indicators, window behavior and notification styling.
+- [x] Configure panel placement and reorder widgets by dragging them.
+- [x] Customize workspace indicators, window behavior and notification styling.
 
 ## v0.6 — Personalization+
 

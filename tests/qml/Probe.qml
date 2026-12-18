@@ -7,6 +7,7 @@ import "services"
 Scope {
     id: probe
     property var editorWindow: null
+    property var panels: []
 
     function button(item, label, click = false) {
         if (item.text === label && item.visible && item.enabled && typeof item.click === "function") {
@@ -38,6 +39,9 @@ Scope {
                 dirty: !!Preferences.draft, pending: !!Preferences.pending,
                 conflict: Preferences.conflict, error: Preferences.error,
                 theme: Theme.mode, accent: Theme.colors.accent, language: I18n.language,
+                panel: Preferences.panel, previewing: Preferences.previewing,
+                panels: probe.panels.map(row => [row.atBottom, row.positions.center, row.positions.workspaces,
+                                                  row.positions.player, row.positions.clock]),
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
                 images: probe.editorWindow?.resources.wallpapers.length,
                 displaysReady: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Test automatic layout")),

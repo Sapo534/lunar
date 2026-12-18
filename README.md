@@ -81,6 +81,13 @@ and choose a mode, scale, rotation, HDR or VRR where supported. Select
 restores the previous layout on timeout or editor exit. See the
 [display guide](docs/lunar-settings.md#displays) for limitations and reset.
 
+**Panel** moves the bar to the top or bottom of every screen. Drag widgets or
+use the arrows to reorder them, choose workspace indicators and select what
+to show for the active window. Changes preview live until Apply or Cancel.
+**Windows** can also set the tiling layout and pointer focus policy.
+**Applications** can style Dunst notifications independently of palette sync.
+See [shell controls](docs/lunar-settings.md#shell-controls) for activation and reset.
+
 ![Lunar Settings showing a preview of the custom theme](assets/Lunar_Settings.png)
 
 See the [configuration guide](docs/lunar-settings.md) and [roadmap](docs/TODO.md).

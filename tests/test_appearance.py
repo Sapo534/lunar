@@ -40,6 +40,13 @@ def test_invalid_window_option(config: Path, key: str, value: object) -> None:
 @pytest.mark.parametrize("draft", [
     {"sync": {"kitty": "false"}}, {"theme": "other"}, {"language": 10},
     {"palette": {"accent": "#fff"}}, {"hyprland": []},
+    {"panel": {"order": list(backend.WIDGETS[:-1]) + ["center"]}},
+    {"panel": {"edge": "side"}}, {"panel": {"indicator": 2}}, {"panel": {"title": False}},
+    {"behavior": {"layout": "master", "followMouse": True}},
+    {"behavior": {"layout": 'dwindle"}', "followMouse": 0}},
+    {"notifications": {"origin": "top-right\n[other]", "width": 300, "radius": 4, "frame": 1}},
+    {"notifications": {"origin": "bottom-left", "width": 300, "radius": 33, "frame": 1}},
+    {"notifications": {"origin": "top-left", "width": False, "radius": 4, "frame": 1}},
 ])
 def test_invalid_draft(config: Path, draft: dict[str, object]) -> None:
     with pytest.raises(ValueError):

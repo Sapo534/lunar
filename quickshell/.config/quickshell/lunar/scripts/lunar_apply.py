@@ -16,6 +16,7 @@ from personalization import MARKER
 
 ROLES = ("background", "surface", "control", "border", "text", "muted",
          "accent", "success", "warning", "error")
+WIDGETS = ("center", "workspaces", "window", "player", "tray", "stats", "clipboard", "volume", "clock")
 RANGES = {
     "border": (0, 10), "gapsIn": (0, 30), "gapsOut": (0, 60), "rounding": (0, 40),
     "activeOpacity": (20, 100), "inactiveOpacity": (20, 100),
@@ -70,8 +71,45 @@ hl.config({{
 """
 
 
+def validate_panel(panel: dict[str, Any]) -> None:
+    if not isinstance(panel, dict):
+        raise ValueError("Invalid panel settings")
+    order = panel.get("order", list(WIDGETS))
+    if (not isinstance(order, list) or len(order) != len(WIDGETS)
+            or not all(widget in order for widget in WIDGETS)
+            or panel.get("edge", "top") not in ("top", "bottom")
+            or panel.get("indicator", "numbers") not in ("numbers", "dots", "names")
+            or panel.get("title", "both") not in ("both", "app", "title")):
+        raise ValueError("Invalid panel layout")
+
+
+def window_behavior(options: dict[str, Any]) -> str:
+    layout = options.get("layout")
+    focus = options.get("followMouse")
+    if layout not in ("dwindle", "master") or type(focus) is not int or focus not in (0, 1):
+        raise ValueError("Invalid window behavior")
+    return f'hl.config({{ general = {{ layout = "{layout}" }}, input = {{ follow_mouse = {focus} }} }})\n'
+
+
+def notification_style(options: dict[str, Any]) -> str:
+    origin = options.get("origin")
+    if origin not in ("top-right", "top-left", "bottom-right", "bottom-left"):
+        raise ValueError("Invalid notification origin")
+    for key, low, high in (("width", 240, 600), ("radius", 0, 32), ("frame", 0, 8)):
+        value = options.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"Invalid notification {key}")
+    return (f"[global]\norigin = {origin}\nwidth = {options['width']}\n"
+            f"corner_radius = {options['radius']}\nframe_width = {options['frame']}\n")
+
+
 def render(settings: dict[str, Any], colors: dict[str, str]) -> dict[str, str]:
     validate_colors(colors)
+    validate_panel(settings.get("panel", {}))
+    behavior = settings.get("behavior", {})
+    notifications = settings.get("notifications", {})
+    if not isinstance(behavior, dict) or not isinstance(notifications, dict):
+        raise ValueError("Invalid desktop settings")
     if settings.get("theme", "dark") not in ("light", "dark", "user"):
         raise ValueError("Invalid theme")
     if settings.get("language", "") not in ("", "en_US", "ru_RU"):
@@ -86,6 +124,8 @@ def render(settings: dict[str, Any], colors: dict[str, str]) -> dict[str, str]:
     output = {}
     if style.get("enabled"):
         output["hyprland"] = hyprland(style, colors)
+    if behavior:
+        output["hyprland"] = output.get("hyprland", f"-- {MARKER}\n") + window_behavior(behavior)
     if sync.get("kitty"):
         output["kitty"] = f"""# {MARKER}
 foreground {colors['text']}
@@ -114,8 +154,12 @@ window {{
 #entry:selected {{ background-color: {colors['surface']}; border-radius: 8px; }}
 #text:selected {{ color: {colors['accent']}; }}
 """
+    if notifications or sync.get("dunst"):
+        output["dunst"] = f"# {MARKER}\n"
+    if notifications:
+        output["dunst"] += notification_style(notifications)
     if sync.get("dunst"):
-        output["dunst"] = f"# {MARKER}\n" + "".join(
+        output["dunst"] += "".join(
             f'[{level}]\nbackground = "{colors["surface"]}"\n'
             f'foreground = "{colors["text"]}"\nframe_color = "{colors[role]}"\n'
             for level, role in (("urgency_low", "muted"), ("urgency_normal", "accent"),
@@ -194,8 +238,11 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
         previous = personalization.targets(saved)
         if "wallpapers" not in draft:
             previous.discard("wallpapers")
-        if isinstance(saved.get("hyprland"), dict) and saved["hyprland"].get("enabled") is True:
+        if saved.get("behavior") or (isinstance(saved.get("hyprland"), dict)
+                                     and saved["hyprland"].get("enabled") is True):
             previous.add("hyprland")
+        if saved.get("notifications"):
+            previous.add("dunst")
         if isinstance(saved.get("sync"), dict):
             previous.update(key for key in ("kitty", "wofi", "dunst") if saved["sync"].get(key) is True)
         changes: dict[Path, str | None] = {}

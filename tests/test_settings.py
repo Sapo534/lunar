@@ -190,6 +190,120 @@ def test_preview_cancel_apply_and_restart(desktop: Desktop) -> None:
         editor.expect(theme="light", dirty=False)
 
 
+def test_widget_drag(desktop: Desktop) -> None:
+    runner = shutil.which("/usr/lib/qt6/bin/qmltestrunner") or shutil.which("qmltestrunner6")
+    if not runner:
+        pytest.skip("requires Qt 6 Quick Test")
+    settings = desktop.app / "settings"
+    shutil.copy(ROOT / "tests/qml/tst_WidgetOrder.qml", settings)
+    services = desktop.app / "services"
+    (services / "qmldir").write_text("singleton Theme 1.0 Theme.qml\nsingleton I18n 1.0 I18n.qml\n")
+    (services / "I18n.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { function t(s) { return s } }")
+    roles = ("hover", "control", "accent", "text", "accentText", "secondary", "muted")
+    (services / "Theme.qml").write_text(
+        "pragma Singleton\nimport QtQuick\nQtObject {\n"
+        + "".join(f'property color {role}: "black"\n' for role in roles) + "}\n"
+    )
+    subprocess.run([runner, "-input", settings], check=True, timeout=10, env=desktop.env)
+
+
+def test_panel_preview_on_two_screens(desktop: Desktop) -> None:
+    shutil.copy(ROOT / "tests/qml/panels.qml", desktop.app)
+    initial = [[False, 0, 56, 580, 1160], [False, 0, 56, None, 560]]
+    moved = [[True, 56, 0, 580, 1160], [True, 56, 0, None, 560]]
+    with desktop.run("panels") as shell, desktop.run() as editor:
+        shell.expect(panels=initial)
+        editor.call("change", '{"panel":{"order":["clock","clock"]}}')
+        shell.expect(panels=initial, previewing=True)
+        editor.call("cancel")
+        shell.expect(panels=initial, previewing=False)
+        editor.call("resize", "1080")
+        editor.click("Panel")
+        editor.select("Panel position", 1)
+        editor.select("Workspace indicators", 1)
+        editor.select("Active window", 2)
+        editor.click("Move Control Center down")
+        shell.expect(panels=moved, previewing=True)
+        editor.click("Move Control Center up")
+        shell.expect(panels=[[True, *row[1:]] for row in initial])
+        editor.click("Move Control Center down")
+        shell.expect(panels=moved, previewing=True)
+        assert not desktop.settings.exists()
+        editor.click("Cancel")
+        shell.expect(panels=initial, previewing=False)
+        editor.select("Panel position", 1)
+        editor.click("Move Control Center down")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        shell.expect(panels=moved, previewing=False)
+        editor.click("Reset panel")
+        shell.expect(panels=initial)
+        editor.call("close")
+        shell.expect(panels=moved, previewing=False)
+    with desktop.run() as editor:
+        editor.call("resize", "360")
+        editor.select("Settings", 9)
+        editor.select("Workspace indicators", 2)
+        editor.select("Active window", 1)
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        panel = json.loads(desktop.settings.read_text())["panel"]
+        assert panel["indicator"] == "names" and panel["title"] == "app" and panel["edge"] == "bottom"
+        assert panel["order"][:2] == ["workspaces", "center"]
+        editor.click("Reset panel")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, panel={})
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")
+def test_window_behavior_and_notifications(desktop: Desktop) -> None:
+    fragment = desktop.settings.with_name("appearance.lua")
+    dunst = desktop.config / "dunst/dunstrc.d/90-lunar.conf"
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Windows")
+        editor.click("Manage window behavior")
+        editor.select("Window layout", 1)
+        editor.click("Focus follows the pointer")
+        editor.click("Applications")
+        editor.click("Style Dunst notifications")
+        editor.select("Notification position", 3)
+        assert not fragment.exists() and not dunst.exists()
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert 'layout = "master"' in fragment.read_text() and "follow_mouse = 0" in fragment.read_text()
+        assert "origin = bottom-left" in dunst.read_text() and "urgency" not in dunst.read_text()
+        editor.click("Dunst")
+        editor.click("Windows")
+        editor.click("Manage Hyprland appearance")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert "decoration" in fragment.read_text() and "master" in fragment.read_text()
+        assert "urgency_normal" in dunst.read_text() and "corner_radius = 8" in dunst.read_text()
+        editor.click("Manage window behavior")
+        editor.click("Applications")
+        editor.click("Style Dunst notifications")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert "decoration" in fragment.read_text() and "follow_mouse" not in fragment.read_text()
+        assert "urgency_normal" in dunst.read_text() and "origin" not in dunst.read_text()
+        editor.click("Dunst")
+        editor.click("Style Dunst notifications")
+        editor.click("Windows")
+        editor.click("Manage Hyprland appearance")
+        editor.click("Manage window behavior")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert "decoration" not in fragment.read_text() and "follow_mouse = 1" in fragment.read_text()
+        assert "urgency_normal" not in dunst.read_text() and "origin = top-right" in dunst.read_text()
+        editor.click("Manage window behavior")
+        editor.click("Applications")
+        editor.click("Style Dunst notifications")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert not fragment.exists() and not dunst.exists()
+
+
 @pytest.mark.parametrize("crash", [False, True])
 def test_disconnect_reverts_preview(desktop: Desktop, crash: bool) -> None:
     with desktop.run("receiver") as shell, desktop.run() as editor:
