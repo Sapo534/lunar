@@ -28,7 +28,6 @@ def fetch() -> None:
     if not url.startswith("https://"):
         raise RuntimeError("Only HTTPS subscription URLs are accepted.")
 
-    hwid = core.get_hwid()
     body = core.fetch_subscription(url)
 
     DATA.mkdir(parents=True, exist_ok=True)
@@ -47,10 +46,9 @@ def fetch() -> None:
             pass
         raise
 
-    print(f"HWID: {hwid}")
     print(f"Subscription saved: {SUB_FILE}")
     print(f"Downloaded: {len(body)} bytes")
-    print("Device headers sent: x-hwid, x-device-os, x-ver-os, x-device-model")
+    print("Device headers sent: x-hwid, x-device-os, x-device-model")
 
 
 def main() -> int:
@@ -65,13 +63,13 @@ def main() -> int:
 
     try:
         if args.show_hwid:
-            print(core.get_hwid())
+            print(core.get_hwid(URL_FILE.read_text(encoding="utf-8").strip()))
         elif args.fetch:
             fetch()
         else:
             parser.print_help()
         return 0
-    except (OSError, RuntimeError) as e:
+    except (OSError, RuntimeError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 

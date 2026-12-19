@@ -13,7 +13,10 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.5.1
+## Running v0.5.2
+
+[Lunar VPN](lunar-vpn.md) lives in Control Center. Its privileged helpers,
+profile store and security options are independent of appearance preferences.
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -317,7 +320,7 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.5.1. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.5.2. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Portable appearance profiles (v0.6)

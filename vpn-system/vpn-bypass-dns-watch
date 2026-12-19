@@ -26,15 +26,12 @@ DOMAINS = HOME / ".config" / "vpn-bypass" / "domains.txt"
 TABLE = "vpnbypass"
 SET = "bypass4_dyn"
 TTL = "6h"
-REFRESH_AFTER = 3600  # re-add an IP after this many seconds
 
 ANSWER_RE = re.compile(r"got answer: (\S+)\.\s+TypeA\s+->\s+\[([^\]]*)\]")
 IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 
-last_added: dict[str, float] = {}
 patterns: tuple[set[str], set[str]] = (set(), set())
 patterns_mtime = -1.0
-patterns_checked = 0.0
 
 
 def load_patterns() -> tuple[set[str], set[str]]:
@@ -59,11 +56,7 @@ def load_patterns() -> tuple[set[str], set[str]]:
 
 
 def refresh_patterns() -> None:
-    global patterns, patterns_mtime, patterns_checked
-    now = time.monotonic()
-    if now - patterns_checked < 10:
-        return
-    patterns_checked = now
+    global patterns, patterns_mtime
     try:
         mtime = DOMAINS.stat().st_mtime
     except OSError:
@@ -84,27 +77,17 @@ def matches(domain: str) -> bool:
 def add_ips(ips: list[str]) -> None:
     if not ips:
         return
-    now = time.monotonic()
-    fresh = [
-        ip for ip in ips
-        if now - last_added.get(ip, 0.0) >= REFRESH_AFTER
-    ]
-    if not fresh:
-        return
     body = (
         f"add element inet {TABLE} {SET} {{ "
-        + ", ".join(f"{ip} timeout {TTL}" for ip in fresh)
+        + ", ".join(f"{ip} timeout {TTL}" for ip in dict.fromkeys(ips))
         + " }\n"
     )
-    result = subprocess.run(
+    subprocess.run(
         ["nft", "-f", "-"],
         input=body,
         text=True,
         capture_output=True,
     )
-    if result.returncode == 0:
-        for ip in fresh:
-            last_added[ip] = now
 
 
 def handle(line: str, dry_run: bool = False) -> None:
@@ -113,6 +96,7 @@ def handle(line: str, dry_run: bool = False) -> None:
     match = ANSWER_RE.search(line)
     if not match:
         return
+    refresh_patterns()
     domain = match.group(1).strip().lower().rstrip(".")
     if not matches(domain):
         return
@@ -144,7 +128,6 @@ def main() -> int:
         try:
             assert process.stdout is not None
             for line in process.stdout:
-                refresh_patterns()
                 handle(line)
         finally:
             process.terminate()

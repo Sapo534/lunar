@@ -33,9 +33,13 @@ Flickable {
     property var listError: null
     property string serviceState: "unknown"
     property string configNode: ""
-    property bool startupRefreshed: false
+    property string lockState: "unknown"
+    property bool protectedProfiles: false
+    property bool profilesReady: false
+    property string armedSecurity: ""
     property bool serversOpen: true
     property var collapsed: ({})        // profile id -> bool
+    property var expandedGroups: ({})   // group key -> bool
     property string armedSubscription: ""
     property var rows: []
     property real rowsHeight: 0
@@ -54,6 +58,29 @@ Flickable {
     function reloadServers() { if (!listProc.running) listProc.running = true }
     function reloadStatus() { if (!statusProc.running) statusProc.running = true }
     function reloadBypass() { if (!bypassProc.running) bypassProc.running = true }
+    function updateBypass(args) {
+        if (busy) return
+        actionProc.run([bin + "vpn-bypass"].concat(args), "", function(code) {
+            page.reloadBypass()
+            if (code !== 0) page.message = { key: "Could not update IPv4 bypass rules", error: true }
+        })
+    }
+    function reloadLock() { if (!lockProc.running) lockProc.running = true }
+
+    function toggleSecurity(command, enable) {
+        if (busy) return
+        const action = enable ? "on" : "off"
+        if (armedSecurity !== command + action) {
+            armedSecurity = command + action
+            confirmSecurity.restart()
+            return
+        }
+        armedSecurity = ""
+        actionProc.run([bin + "xray-servers", command, action], "", function(code) {
+            if (command === "lock") page.reloadLock()
+            else page.reloadServers()
+        })
+    }
 
     // Keep source keys separate from server names and raw CLI diagnostics.
     function messageText(notice) {
@@ -109,16 +136,31 @@ Flickable {
         const match = /([\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF])/.exec(text)
         if (!match)
             return { flag: "", text: text }
-        const rest = (text.slice(0, match.index) + text.slice(match.index + match[1].length))
+        const rest = String(text.slice(0, match.index) + text.slice(match.index + match[1].length))
             .replace(/\s+/g, " ").trim()
         return { flag: match[1], text: rest || text }
+    }
+
+    function shortId(id) {
+        return (id || "").replace(/^n-/, "").slice(0, 4)
+    }
+
+    function groupHasActive(row) {
+        return row.kind === "group" && activeSel !== null
+            && activeSel.profile === row.profile
+            && row.nodes.some(node => node.id === activeSel.node)
+    }
+
+    function groupHasPending(row) {
+        return row.kind === "group" && pending !== null
+            && pending.profile === row.profile
+            && row.nodes.some(node => node.id === pending.node)
     }
 
     function rebuildRows() {
         armedSubscription = ""
         const out = []
-        let headers = 0
-        let nodes = 0
+        let height = 0
         for (const profile of profiles) {
             const isCollapsed = collapsed[profile.id] === true
             out.push({
@@ -130,16 +172,44 @@ Flickable {
                 error: profile.lastError,
                 collapsed: isCollapsed
             })
-            headers++
-            if (!isCollapsed) {
-                for (const node of profile.nodes) {
-                    out.push({ kind: "node", profile: profile.id, node: node })
-                    nodes++
+            height += 24
+            if (isCollapsed) continue
+            const groups = []
+            const byName = {}
+            for (const node of profile.nodes) {
+                const key = (node.name || "").trim()
+                if (!byName[key]) {
+                    byName[key] = { name: key, nodes: [] }
+                    groups.push(byName[key])
+                }
+                byName[key].nodes.push(node)
+            }
+            for (const group of groups) {
+                if (group.nodes.length === 1) {
+                    out.push({ kind: "node", profile: profile.id, node: group.nodes[0],
+                               nested: false, shortId: shortId(group.nodes[0].id) })
+                    height += 42
+                    continue
+                }
+                const key = profile.id + "\n" + group.name
+                const opened = expandedGroups[key] === true
+                out.push({
+                    kind: "group", key: key, profile: profile.id,
+                    name: group.name, nodes: group.nodes,
+                    first: group.nodes[0], count: group.nodes.length,
+                    collapsed: !opened
+                })
+                height += 42
+                if (!opened) continue
+                for (const node of group.nodes) {
+                    out.push({ kind: "node", profile: profile.id, node: node,
+                               nested: true, shortId: shortId(node.id) })
+                    height += 42
                 }
             }
         }
         rows = out
-        rowsHeight = headers * 24 + nodes * 42 + Math.max(0, out.length - 1) * 4
+        rowsHeight = height + Math.max(0, out.length - 1) * 4
     }
 
     function toggleProfile(profileId) {
@@ -147,6 +217,22 @@ Flickable {
         next[profileId] = !(next[profileId] === true)
         collapsed = next
         rebuildRows()
+    }
+
+    function toggleGroup(key) {
+        const next = Object.assign({}, expandedGroups)
+        if (next[key]) delete next[key]
+        else next[key] = true
+        expandedGroups = next
+        rebuildRows()
+    }
+
+    function activateRow(row) {
+        if (busy) return
+        const node = row.kind === "group" ? row.first : row.node
+        if (!node) return
+        page.pending = { profile: row.profile, node: node.id, name: node.name }
+        applyNode(row.profile, node.id, node.name)
     }
 
     function speedTest() {
@@ -178,7 +264,7 @@ Flickable {
     }
 
     function applyNode(profileId, nodeId, name) {
-        if (busy || isActiveNode(profileId, nodeId)) return
+        if (busy) return
         actionProc.run([bin + "xray-servers", "apply", profileId, nodeId, "--restart"], "", function(code) {
             if (code === 0) {
                 page.pending = null
@@ -217,8 +303,10 @@ Flickable {
         actionProc.run([bin + "xray-servers", "refresh-all"], "", function(code) {
             if (code === 0) {
                 page.message = { key: "SUBSCRIPTIONS UPDATED" }
-                page.reloadServers()
+            } else {
+                page.message = { key: "SUBSCRIPTIONS · using cached list", error: true }
             }
+            page.reloadServers()
         })
     }
 
@@ -262,17 +350,16 @@ Flickable {
     }
 
     onActiveChanged: {
-        if (active) { reloadServers(); reloadStatus(); reloadBypass() }
-        else armedSubscription = ""
-    }
-
-    Component.onCompleted: {
-        reloadServers()
-        reloadStatus()
-        reloadBypass()
-        if (!startupRefreshed) {
-            startupRefreshed = true
-            startupRefresh.running = true
+        if (active) {
+            reloadServers()
+            reloadStatus()
+            reloadBypass()
+            reloadLock()
+        } else {
+            armedSubscription = ""
+            armedSecurity = ""
+            linkField.clear()
+            subField.clear()
         }
     }
 
@@ -290,12 +377,19 @@ Flickable {
         stderr: StdioCollector { id: listErr }
         stdout: StdioCollector { id: listOut }
         onExited: function(code) {
+            page.profilesReady = false
             if (code !== 0) {
+                page.profiles = []
+                page.activeSel = null
+                page.pending = null
+                page.rebuildRows()
                 page.listError = { key: "LIST ERROR", detail: listErr.text.trim() || listOut.text.trim(), code: code }
                 return
             }
             try {
                 const data = JSON.parse(listOut.text)
+                page.protectedProfiles = data.protected === true
+                page.profilesReady = true
                 page.profiles = data.profiles || []
                 page.activeSel = data.active || null
                 page.activeKnown = data.activeKnown !== false
@@ -335,12 +429,17 @@ Flickable {
         }
     }
 
-    // Secrets are passed through the environment, never through argv.
+    // Pass links over the child pipe, never in argv or the environment.
     Process {
         id: actionProc
         property var after: null
         command: []
-        environment: ({})
+        property string inputLine: ""
+        stdinEnabled: true
+        onStarted: {
+            if (inputLine) write(inputLine + "\n")
+            inputLine = ""
+        }
         stderr: StdioCollector { id: actionErr }
         stdout: StdioCollector { id: actionOut }
         onExited: function(code) {
@@ -356,7 +455,7 @@ Flickable {
         }
         function run(args, payload, callback) {
             command = args
-            environment = payload ? ({ LUNAR_XRAY_STDIN: payload }) : ({})
+            inputLine = payload
             after = callback
             page.message = null
             page.busy = true
@@ -365,15 +464,12 @@ Flickable {
     }
 
     Process {
-        id: startupRefresh
-        command: [page.bin + "xray-servers", "refresh-all", "--quiet", "--if-stale", "600"]
-        stderr: StdioCollector { id: startupErr }
+        id: lockProc
+        command: [page.bin + "xray-servers", "lock", "status"]
+        stdout: StdioCollector { id: lockOut }
         onExited: function(code) {
-            if (code === 0) {
-                page.reloadServers()
-            } else if (page.active && !page.message) {
-                page.message = { key: "SUBSCRIPTIONS · using cached list" }
-            }
+            const state = lockOut.text.trim()
+            page.lockState = code === 0 && ["on", "off"].includes(state) ? state : "unknown"
         }
     }
 
@@ -423,9 +519,10 @@ Flickable {
     }
 
     Timer { interval: 3000; repeat: true; running: page.active; onTriggered: page.reloadStatus() }
-    Timer { interval: 15000; repeat: true; running: page.active; onTriggered: page.reloadBypass() }
-    Timer { id: settle; interval: 900; onTriggered: { page.reloadServers(); page.reloadStatus() } }
+    Timer { interval: 15000; repeat: true; running: page.active; onTriggered: { page.reloadBypass(); page.reloadLock() } }
+    Timer { id: settle; interval: 900; onTriggered: { page.reloadServers(); page.reloadStatus(); page.reloadBypass() } }
     Timer { id: disarm; interval: 4000; onTriggered: page.armedSubscription = "" }
+    Timer { id: confirmSecurity; interval: 8000; onTriggered: page.armedSecurity = "" }
     Timer {
         interval: 180000
         running: page.busy
@@ -478,6 +575,7 @@ Flickable {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: page.speedTesting || page.speedResult !== null
+            textFormat: Text.PlainText
             text: I18n.t("SPEED") + " · " + page.speedFor + " · "
                 + (page.speedTesting ? I18n.t("testing…") : page.speedText(page.speedResult))
             color: page.speedTesting ? Theme.muted
@@ -489,7 +587,7 @@ Flickable {
         ListRow {
             Layout.fillWidth: true
             title: "xray.service"
-            subtitle: page.serviceState === "active" ? I18n.t("Connected")
+            subtitle: page.serviceState === "active" ? I18n.t("Service running")
                     : page.serviceState === "activating" ? I18n.t("Connecting…")
                     : page.serviceState === "failed" ? I18n.t("Failed") + " · journalctl -u xray.service"
                     : I18n.t("Disconnected")
@@ -498,7 +596,42 @@ Flickable {
             onClicked: page.toggleService()
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
+        ListRow {
+            Layout.fillWidth: true
+            enabled: !page.busy && page.lockState !== "unknown"
+            title: I18n.t("Kill switch")
+            subtitle: page.lockState === "unknown" ? I18n.t("Check vpn-system installation")
+                : I18n.t("Block direct traffic, DNS and IPv6 until reboot")
+            trailing: page.armedSecurity.startsWith("lock") ? I18n.t("CONFIRM")
+                : page.lockState === "unknown" ? "?" : I18n.t(page.lockState === "on" ? "ON" : "OFF")
+            highlighted: page.lockState === "on"
+            onClicked: page.toggleSecurity("lock", page.lockState !== "on")
+        }
+        ListRow {
+            Layout.fillWidth: true
+            enabled: !page.busy && page.profilesReady
+            title: I18n.t("Encrypt profiles")
+            subtitle: I18n.t("Desktop keyring · excludes the active Xray config")
+            trailing: page.armedSecurity.startsWith("protect") ? I18n.t("CONFIRM")
+                : !page.profilesReady ? "?" : I18n.t(page.protectedProfiles ? "ON" : "OFF")
+            highlighted: page.profilesReady && page.protectedProfiles
+            onClicked: page.toggleSecurity("protect", !page.protectedProfiles)
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: !!page.armedSecurity || page.lockState === "on"
+            wrapMode: Text.Wrap
+            color: Theme.warning
+            font.family: "monospace"
+            font.pixelSize: 10
+            text: page.armedSecurity === "lockon" ? I18n.t("Confirm to block direct access for all users, including bypass apps and remote sessions. Requires an IPv4 server.")
+                : page.armedSecurity === "lockoff" ? I18n.t("Confirm to allow traffic outside the tunnel.")
+                : page.armedSecurity === "protecton" ? I18n.t("Confirm to encrypt saved profiles. Losing the keyring key makes them unreadable.")
+                : page.armedSecurity === "protectoff" ? I18n.t("Confirm to store profiles unencrypted.")
+                : I18n.t("Direct traffic and bypass apps stay blocked when Xray stops.")
+        }
+
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
 
         RowLayout {
             Layout.fillWidth: true
@@ -566,6 +699,72 @@ Flickable {
                         Layout.fillWidth: true
                         implicitHeight: modelData.kind === "header" ? 24 : 42
 
+                        Rectangle {
+                            id: groupRow
+                            visible: rowItem.modelData.kind === "group"
+                            anchors.fill: parent
+                            radius: 6
+                            color: groupMouse.containsMouse ? Theme.hover : Theme.surface
+                            border.width: 1
+                            border.color: page.groupHasActive(rowItem.modelData) ? Theme.accent
+                                : page.groupHasPending(rowItem.modelData) ? Theme.muted : Theme.border
+                            readonly property var groupLabel: page.splitFlag(rowItem.modelData.name ?? "")
+                            readonly property bool groupActive: page.groupHasActive(rowItem.modelData)
+
+                            MouseArea {
+                                id: groupMouse
+                                anchors.fill: parent
+                                anchors.rightMargin: expandBtn.width + 16
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: page.activateRow(rowItem.modelData)
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 11
+                                anchors.rightMargin: 11
+                                spacing: 8
+
+                                Text {
+                                    visible: groupRow.groupLabel.flag !== ""
+                                    text: groupRow.groupLabel.flag
+                                    font.family: "Noto Color Emoji"
+                                    font.pixelSize: 13
+                                    Layout.alignment: Qt.AlignVCenter
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: groupRow.groupLabel.text
+                                        textFormat: Text.PlainText
+                                        color: Theme.text
+                                        font.family: "monospace"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("Servers: %1").arg(rowItem.modelData.count)
+                                            + (groupRow.groupActive ? " · " + I18n.t("ACTIVE") : "")
+                                        textFormat: Text.PlainText
+                                        color: groupRow.groupActive ? Theme.accent : Theme.muted
+                                        font.family: "monospace"
+                                        font.pixelSize: 9
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Btn {
+                                    id: expandBtn
+                                    Accessible.name: I18n.t(rowItem.modelData.collapsed ? "Expand server group" : "Collapse server group")
+                                    label: rowItem.modelData.collapsed ? "▸" : "▾"
+                                    onClicked: page.toggleGroup(rowItem.modelData.key)
+                                }
+                            }
+                        }
+
                         RowLayout {
                             visible: rowItem.modelData.kind === "header"
                             anchors.fill: parent
@@ -580,6 +779,7 @@ Flickable {
                             }
                             Text {
                                 Layout.fillWidth: true
+                                textFormat: Text.PlainText
                                 text: {
                                     const label = page.splitFlag(rowItem.modelData.name)
                                     return (rowItem.modelData.collapsed ? "▸ " : "▾ ")
@@ -620,6 +820,7 @@ Flickable {
                         ListRow {
                             visible: rowItem.modelData.kind === "node"
                             anchors.fill: parent
+                            anchors.leftMargin: rowItem.modelData.nested ? 18 : 0
                             readonly property var node: rowItem.modelData.node ?? null
                             readonly property var label: page.splitFlag(node ? node.name : "")
                             readonly property string lat: node ? page.latencyText(node.id) : ""
@@ -627,23 +828,14 @@ Flickable {
                             readonly property bool chosen: node ? page.isPendingNode(rowItem.modelData.profile, node.id) : false
 
                             leading: label.flag
-                            title: label.text
+                            title: label.text + (rowItem.modelData.nested ? " · " + rowItem.modelData.shortId : "")
                             subtitle: node ? node.host + ":" + node.port + " · "
                                     + node.transport + " · " + node.security : ""
                             trailing: chosen ? "→ " + (lat || I18n.t("SELECTED"))
                                     : (current ? I18n.t("ACTIVE") + (lat === "" ? "" : " · " + lat) : lat)
                             highlighted: current
                             selected: chosen
-                            onClicked: {
-                                if (!node || current) return
-                                page.pending = { profile: rowItem.modelData.profile,
-                                                 node: node.id,
-                                                 name: node.name }
-                            }
-                            onDoubleClicked: {
-                                if (node)
-                                    page.applyNode(rowItem.modelData.profile, node.id, node.name)
-                            }
+                            onClicked: page.activateRow(rowItem.modelData)
                             onSecondaryClicked: {
                                 if (node)
                                     page.removeNode(rowItem.modelData.profile, node.id)
@@ -668,13 +860,13 @@ Flickable {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: page.rows.length > 0 && page.serversOpen
-            text: I18n.t("Click to select · Double-click to apply · Right-click to remove")
+            text: I18n.t("Click a group or server to connect · Right-click a server to remove")
             color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
 
         Text {
             Layout.fillWidth: true
@@ -691,6 +883,7 @@ Flickable {
                 id: linkField
                 Layout.fillWidth: true
                 placeholder: "vless://…"
+                echoMode: TextInput.Password
                 onAccepted: page.importLink()
             }
             Btn { label: I18n.t("ADD"); onClicked: page.importLink() }
@@ -708,7 +901,7 @@ Flickable {
             Btn { label: I18n.t("ADD SUB"); onClicked: page.importSubscription() }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
 
         // ── Приложения: запуск мимо туннеля ──
         Text {
@@ -745,7 +938,7 @@ Flickable {
             font.pixelSize: 9
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; height: 1; color: Theme.border }
+        Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
 
         // ── IP / подсети / домены ──
         RowLayout {
@@ -762,17 +955,11 @@ Flickable {
             }
             Btn {
                 label: I18n.t("+ CLIPBOARD")
-                onClicked: {
-                    Quickshell.execDetached([page.bin + "vpn-bypass", "clip"])
-                    settle.restart()
-                }
+                onClicked: page.updateBypass(["clip"])
             }
             Btn {
                 label: I18n.t("RELOAD")
-                onClicked: {
-                    Quickshell.execDetached([page.bin + "vpn-bypass", "reload"])
-                    settle.restart()
-                }
+                onClicked: page.updateBypass(["reload"])
             }
         }
 
@@ -784,10 +971,7 @@ Flickable {
                 Layout.fillWidth: true
                 title: modelData.value
                 subtitle: I18n.t(modelData.kind === "domain" ? "Domain" : "IP / subnet")
-                onSecondaryClicked: {
-                    Quickshell.execDetached([page.bin + "vpn-bypass", "rm", modelData.value])
-                    settle.restart()
-                }
+                onSecondaryClicked: page.updateBypass(["rm", modelData.value])
             }
         }
 
@@ -795,7 +979,7 @@ Flickable {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: (page.bypassEntries.length ? I18n.t("Right-click an entry to remove it.") + " " : "")
-                + I18n.t("Copy a domain or IP and click + CLIPBOARD.")
+                + I18n.t("Copy a domain or IPv4 address and click + CLIPBOARD. Wildcard learning requires DNS logging.")
             color: Theme.muted
             font.family: "monospace"
             font.pixelSize: 9

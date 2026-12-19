@@ -51,6 +51,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: r.subtitle !== ""
                 text: r.subtitle
+                textFormat: Text.PlainText
                 color: Theme.muted
                 font.family: "monospace"
                 font.pixelSize: 9

@@ -25,7 +25,7 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | Page | What you can change |
 | --- | --- |
 | [Panel](docs/lunar-settings.md#shell-controls) | Move the bar to the top or bottom, drag nine widgets into order, and choose workspace indicators and title text. |
-| [Appearance and Palette](docs/lunar-settings.md#running-v051) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
+| [Appearance and Palette](docs/lunar-settings.md#running-v052) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
 | [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
 | [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. Apply updates a running Hyprpaper immediately. |
@@ -85,6 +85,17 @@ Use `--no-deps` only if you already have the dependencies and Stow.
 **Optional integrations:** `hypremoji` (Super+Period) is available from the
 AUR. The `vpn` package links user tools only. Xray and its privileged service
 setup via `sudo ./vpn-system/install-system.sh` are separate.
+
+## Lunar VPN
+
+Open **Control Center → VPN**. Version 0.5.2 adds optional profile encryption
+and a host-wide kill switch. Both start off. **Enabling the kill switch can
+disconnect remote sessions and blocks direct traffic even when Xray stops.**
+Use `xray-servers lock off` locally to restore normal routing.
+
+On upgrade, update the system helpers and reapply a trusted server to generate
+the new configuration. Read the [VPN setup and recovery guide](docs/lunar-vpn.md)
+first, including the new device IDs, DNS policy and limitations.
 
 ## Shortcuts
 

@@ -56,6 +56,26 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [x] Apply cursor themes and size immediately, warn about personal cursor
       overrides and restore the previous cursor when management is disabled.
 
+## v0.5.2 — Lunar VPN
+
+- [x] Add an opt-in, host-wide kill switch blocking direct IPv4, IPv6 and DNS.
+- [x] Rebuild provider nodes using a local template, require TLS or REALITY and
+      limit subscription redirects and device IDs to one HTTPS origin.
+- [x] Route TUN DNS through the proxy, disable DNS logging by default and
+      discard stale dynamic bypass entries on reload.
+- [x] Encrypt profiles with a key in Secret Service on request.
+- [x] Restore the previous configuration after a failed restart or tunnel check.
+- [x] Exercise the firewall in a private Linux network namespace and test the VPN
+      page with command stubs. Document [upgrade and recovery](lunar-vpn.md).
+- [x] Verify a live provider connection after fixing unprivileged TUN
+      capabilities and removing `autoSystemDnsToGateway` from generated configs.
+- [x] Group servers with the same display name inside each subscription. Clicking
+      a group applies its first server; expanding it allows direct selection.
+- [ ] Verify the kill switch, recovery and profile encryption with a real provider
+      and keyring on a disposable desktop session.
+- [ ] Package v0.5.2 only on explicit request. See the
+      [handoff notes](lunar-vpn.md#development-handoff).
+
 ## v0.6 — Personalization+
 
 - [ ] Save and switch between named appearance profiles and built-in presets.

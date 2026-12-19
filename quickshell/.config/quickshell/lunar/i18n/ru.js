@@ -314,6 +314,17 @@ const strings = {
     "TiB": "ТиБ",
 
     // VPN
+    "Service running": "Служба запущена",
+    "Kill switch": "Блокировка трафика вне VPN",
+    "Check vpn-system installation": "Проверь установку vpn-system",
+    "Block direct traffic, DNS and IPv6 until reboot": "Без прямого трафика, DNS и IPv6 до перезагрузки",
+    "Encrypt profiles": "Шифровать профили",
+    "Desktop keyring · excludes the active Xray config": "Связка ключей · кроме активного конфига Xray",
+    "Confirm to block direct access for all users, including bypass apps and remote sessions. Requires an IPv4 server.": "Подтверди блокировку прямого доступа для всех пользователей, включая исключения и удалённые сеансы. Нужен сервер с IPv4-адресом.",
+    "Confirm to allow traffic outside the tunnel.": "Подтверди разрешение трафика вне туннеля.",
+    "Confirm to encrypt saved profiles. Losing the keyring key makes them unreadable.": "Подтверди шифрование сохранённых профилей. При потере ключа из связки восстановить их не получится.",
+    "Confirm to store profiles unencrypted.": "Подтверди хранение профилей без шифрования.",
+    "Direct traffic and bypass apps stay blocked when Xray stops.": "При остановке Xray прямой трафик и приложения из исключений останутся заблокированы.",
     "SELECT A SERVER FIRST": "СНАЧАЛА ВЫБЕРИ СЕРВЕР",
     "APPLIED": "ПРИМЕНЕНО",
     "SERVER ADDED": "СЕРВЕР ДОБАВЛЕН",
@@ -351,7 +362,10 @@ const strings = {
     "SELECTED": "ВЫБРАН",
     "ACTIVE": "АКТИВЕН",
     "No servers. Add a vless:// link or subscription below.": "Серверов нет. Добавь ссылку vless:// или подписку ниже.",
-    "Click to select · Double-click to apply · Right-click to remove": "Клик — выделить · Двойной клик — применить · ПКМ — удалить",
+    "Click a group or server to connect · Right-click a server to remove": "Клик по группе или серверу — подключиться · ПКМ по серверу — удалить",
+    "Servers: %1": "Серверов: %1",
+    "Expand server group": "Раскрыть группу серверов",
+    "Collapse server group": "Свернуть группу серверов",
     "IMPORT · VLESS / SUBSCRIPTION": "ИМПОРТ · VLESS / ПОДПИСКА",
     "https://… (subscription)": "https://… (подписка)",
     "ADD SUB": "ДОБАВИТЬ ПОДПИСКУ",
@@ -365,5 +379,6 @@ const strings = {
     "Domain": "Домен",
     "IP / subnet": "IP / подсеть",
     "Right-click an entry to remove it.": "ПКМ по записи — удалить.",
-    "Copy a domain or IP and click + CLIPBOARD.": "Скопируй домен или IP и нажми + ИЗ БУФЕРА."
+    "Could not update IPv4 bypass rules": "Не удалось обновить правила обхода VPN для IPv4",
+    "Copy a domain or IPv4 address and click + CLIPBOARD. Wildcard learning requires DNS logging.": "Скопируй домен или IPv4-адрес и нажми «+ ИЗ БУФЕРА». Для отслеживания поддоменов нужен журнал DNS."
 }

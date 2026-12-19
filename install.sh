@@ -74,7 +74,7 @@ for pkg in "${packages[@]}"; do
                      brightnessctl upower networkmanager nm-connection-editor bluez
                      wl-clipboard cliphist noto-fonts-emoji ttf-jetbrains-mono-nerd)
       ;;
-    vpn) dependencies+=(python curl wl-clipboard) ;;
+    vpn) dependencies+=(python python-cryptography libsecret curl wl-clipboard nftables iproute2) ;;
   esac
 done
 

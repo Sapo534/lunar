@@ -186,7 +186,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.5.1"
+                    text: "Lunar Settings  /  0.5.2"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11

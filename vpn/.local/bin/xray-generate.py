@@ -2,7 +2,7 @@
 """Select a VLESS subscription node and update the active Xray config.
 
 Node indexes are zero-based: 0 is the first link, 1 is the second.
-The existing config is used as a template, so TUN/DNS/routing settings remain.
+The default path uses Lunar's trusted template and the normal rollback checks.
 
 This is the legacy CLI kept for compatibility; the Quickshell UI uses
 ``xray-servers`` instead (profiles, imports and parallel checks).
@@ -10,10 +10,7 @@ This is the legacy CLI kept for compatibility; the Quickshell UI uses
 
 import argparse
 import json
-import shutil
-import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -46,32 +43,22 @@ def main() -> int:
             )
         outbound, name = core.make_outbound(nodes[args.index])
 
-        source = args.config
-        if source == DEFAULT_CONFIG and not source.exists():
-            source = core.TEMPLATE
-        config = json.loads(source.read_text(encoding="utf-8"))
-        core.replace_proxy(config, outbound)
-        core.validate_config(config, args.xray)
-
-        if args.config.exists():
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            backup = args.config.with_name(args.config.name + ".backup-" + stamp)
-            shutil.copy2(args.config, backup)
-            backup.chmod(0o600)
-            print(f"Previous config backed up to: {backup}")
-
-        core.write_config(config, args.config)
+        if args.config.resolve() == DEFAULT_CONFIG.resolve():
+            with core.locked():
+                config = core._runtime_config({"uri": nodes[args.index]})
+                with core.applied_config(config, args.restart, args.xray):
+                    print("Applied the local Xray template.")
+        else:
+            if args.restart:
+                raise ValueError("Only the default service configuration can be restarted")
+            config = json.loads(args.config.read_text(encoding="utf-8"))
+            core.replace_proxy(config, outbound)
+            core.validate_config(config, args.xray)
+            core.write_config(config, args.config)
 
         print(f"Selected [{args.index}]: {name}")
         print(f"Validated config written to: {args.config}")
-        print("Existing TUN, DNS and routing settings were preserved.")
-
-        if args.restart:
-            result = subprocess.run(["sudo", "systemctl", "restart", "xray.service"])
-            if result.returncode:
-                return result.returncode
-            print("xray.service restarted.")
-        else:
+        if not args.restart and args.config == DEFAULT_CONFIG:
             print("Restart manually with: sudo systemctl restart xray.service")
         return 0
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:

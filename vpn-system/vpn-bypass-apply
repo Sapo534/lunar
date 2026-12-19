@@ -90,44 +90,6 @@ def ensure_cgroup():
         f"cannot create {CGROUP} for {USER}: {last_error or 'timeout'}"
     )
 
-def dump_dynamic() -> list[str]:
-    """IPs learned for wildcard domains, kept across rule reloads."""
-    result = subprocess.run(
-        ["nft", "-j", "list", "set", "inet", "vpnbypass", DYNSET],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        return []
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return []
-    values: list[str] = []
-    for item in data.get("nftables", []):
-        if not isinstance(item, dict) or "set" not in item:
-            continue
-        entry = item["set"]
-        if entry.get("name") != DYNSET:
-            continue
-        for element in entry.get("elem") or []:
-            value = (element.get("elem") or {}).get("val")
-            if value:
-                values.append(value)
-    return values
-
-
-def restore_dynamic(values: list[str]) -> None:
-    if not values:
-        return
-    body = (
-        f"add element inet vpnbypass {DYNSET} {{ "
-        + ", ".join(f"{value} timeout {DYNAMIC_TTL}" for value in values)
-        + " }\n"
-    )
-    subprocess.run(["nft", "-f", "-"], input=body, text=True)
-
-
 def stop():
     exists = subprocess.run(
         ["nft", "list", "table", "inet", "vpnbypass"],
@@ -204,16 +166,9 @@ elements_line = f"        elements = {{ {elements} }}\n" if elements else ""
 
 ensure_cgroup()
 
-# Replace only our own table. Other nftables tables remain untouched.
-exists = subprocess.run(
-    ["nft", "list", "table", "inet", "vpnbypass"],
-    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-).returncode == 0
-dynamic = dump_dynamic() if exists else []
-if exists:
-    run(["nft", "delete", "table", "inet", "vpnbypass"])
-
+# An IP may belong to a removed domain. Relearn dynamic entries from fresh DNS.
 ruleset = f"""
+destroy table inet vpnbypass
 table inet vpnbypass {{
     set bypass4 {{
         type ipv4_addr
@@ -241,7 +196,6 @@ table inet vpnbypass {{
 """
 
 run(["nft", "-f", "-"], input=ruleset, text=True)
-restore_dynamic(dynamic)
 print(
     f"vpn-bypass: active; gateway={gateway}; "
     f"{len(collapsed)} IPv4 networks; cgroup={CGROUP}"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -19,13 +20,18 @@ import subprocess
 import tempfile
 import time
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+if TYPE_CHECKING:
+    from cryptography.fernet import Fernet
 
 HOME = Path.home()
 CONFIG = HOME / ".config/xray/config.json"
@@ -35,10 +41,12 @@ LOCK_FILE = HOME / ".config/xray/.servers.lock"
 
 LEGACY_SUB_URL = HOME / ".config/lunar-vpn/subscription-url"
 LEGACY_SUB = HOME / ".local/share/lunar-vpn/subscription.txt"
-HWID_FILE = HOME / ".local/share/lunar-vpn/hwid"
+HWID_DIR = HOME / ".local/share/lunar-vpn/hwids"
 
 SUBSCRIPTION_LIMIT = int(os.environ.get("LUNAR_VPN_MAX_SUB", 16 * 1024 * 1024))
 DEFAULT_PROBE = "https://cp.cloudflare.com/generate_204"
+XRAY_MARK = 0x4C550001  # Reserved for the proxy socket in lunar-vpn-lock.nft.
+LOCK_HELPER = "/usr/local/bin/lunar-vpn-lock"
 
 
 # ---------------------------------------------------------------- file helpers
@@ -148,6 +156,8 @@ def _xray_uri(outbound: dict) -> str | None:
 
     stream = outbound.get("streamSettings") or {}
     network = str(stream.get("network") or "tcp").lower()
+    if network == "raw":
+        network = "tcp"
     security = str(stream.get("security") or "none").lower()
     params = {
         "encryption": user.get("encryption") or "none",
@@ -171,8 +181,8 @@ def _xray_uri(outbound: dict) -> str | None:
             params["sni"] = reality["serverName"]
         if reality.get("fingerprint"):
             params["fp"] = reality["fingerprint"]
-        if reality.get("publicKey"):
-            params["pbk"] = reality["publicKey"]
+        if reality.get("publicKey") or reality.get("password"):
+            params["pbk"] = reality.get("publicKey") or reality["password"]
         if reality.get("shortId"):
             params["sid"] = reality["shortId"]
         if reality.get("spiderX"):
@@ -386,7 +396,13 @@ def make_outbound(uri: str) -> tuple[dict, str]:
     q = parse_qs(parsed.query, keep_blank_values=True)
 
     security = qvalue(q, "security", default="none").lower()
+    if security not in ("tls", "reality"):
+        raise ValueError("Lunar requires VLESS with TLS or REALITY")
+    if any(ord(c) < 32 or ord(c) == 127 for values in q.values() for value in values for c in value):
+        raise ValueError("Invalid control character in transport settings")
     network = qvalue(q, "type", "network", default="tcp").lower()
+    if network == "raw":
+        network = "tcp"
 
     user = {
         "id": unquote(parsed.username),
@@ -425,6 +441,8 @@ def make_outbound(uri: str) -> tuple[dict, str]:
             value = qvalue(q, *keys)
             if value:
                 reality[target] = value
+        if not reality.get("publicKey") or not reality.get("serverName"):
+            raise ValueError("REALITY requires a public key and server name")
         stream["realitySettings"] = reality
 
     if network in ("xhttp", "splithttp"):
@@ -440,8 +458,14 @@ def make_outbound(uri: str) -> tuple[dict, str]:
                 extra_config = json.loads(extra)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Invalid XHTTP extra JSON: {exc}") from exc
-            if not isinstance(extra_config, dict):
-                raise ValueError("XHTTP extra must be a JSON object")
+            # Do not let a provider introduce a second transport or socket options.
+            if not isinstance(extra_config, dict) or any(
+                key not in {"xPaddingBytes", "noGRPCHeader", "noSSEHeader", "scMaxEachPostBytes",
+                            "scMinPostsIntervalMs", "scStreamUpServerSecs"}
+                or type(value) not in (str, int, bool)
+                for key, value in extra_config.items()
+            ):
+                raise ValueError("Unsupported XHTTP extra settings")
             settings["extra"] = extra_config
 
         stream["network"] = "xhttp"
@@ -630,12 +654,49 @@ def _migrate_locked() -> dict:
     return data
 
 
+def _keyring(key_id: str, new_key: bytes | None = None) -> bytes:
+    """Keep the profile encryption key in the desktop Secret Service."""
+    if not re.fullmatch(r"[a-f0-9]{32}", key_id):
+        raise RuntimeError("Invalid VPN key reference")
+    attrs = ["application", "lunar-vpn", "key", key_id]
+    try:
+        if new_key is not None:
+            subprocess.run(["secret-tool", "store", "--label=Lunar VPN profiles", *attrs],
+                           input=new_key, capture_output=True, check=True, timeout=30)
+        key = subprocess.run(["secret-tool", "lookup", *attrs], stdin=subprocess.DEVNULL,
+                             capture_output=True, check=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        raise RuntimeError("Unlock the desktop keyring and check secret-tool") from None
+    if not key or (new_key is not None and key != new_key):
+        raise RuntimeError("Cannot verify the VPN key in the desktop keyring")
+    return key
+
+
+def _cipher(key_id: str, create: bool = False) -> Fernet:
+    try:
+        from cryptography.fernet import Fernet
+    except ImportError:
+        raise RuntimeError("Install python-cryptography for encrypted VPN profiles") from None
+    return Fernet(_keyring(key_id, Fernet.generate_key() if create else None))
+
+
 def _load_locked() -> dict:
     if SERVERS.exists():
         try:
             data = json.loads(SERVERS.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"Cannot read {SERVERS}: {exc}") from exc
+        if isinstance(data, dict) and data.get("version") == 2:
+            key_id = data.get("keyId")
+            if not isinstance(key_id, str) or not isinstance(data.get("encrypted"), str):
+                raise RuntimeError("Invalid encrypted VPN profiles")
+            cipher = _cipher(key_id)
+            from cryptography.fernet import InvalidToken
+            try:
+                data = json.loads(cipher.decrypt(data["encrypted"].encode()))
+            except (InvalidToken, ValueError):
+                raise RuntimeError("Cannot decrypt VPN profiles") from None
+            data["_keyId"] = key_id
         if not isinstance(data, dict) or not isinstance(data.get("profiles"), list):
             raise RuntimeError(f"Invalid state file: {SERVERS}")
         return data
@@ -649,23 +710,34 @@ def load_state() -> dict:
         return _load_locked()
 
 
-def _save_locked(data: dict) -> None:
-    _write_json(SERVERS, data)
+def _save_locked(data: dict, *, create_key: bool = False) -> None:
+    payload = data.copy()
+    key_id = payload.pop("_keyId", None)
+    if key_id:
+        token = _cipher(key_id, create_key).encrypt(json.dumps(payload).encode())
+        payload = {"version": 2, "keyId": key_id, "encrypted": token.decode("ascii")}
+    _write_json(SERVERS, payload)
+
+
+def protect_profiles(enable: bool) -> None:
+    """Migrate only the profile store, preserving the boot-time Xray configuration."""
+    with locked():
+        data = _load_locked()
+        if enable == bool(data.get("_keyId")):
+            return
+        if enable:
+            data["_keyId"] = uuid.uuid4().hex
+        else:
+            data.pop("_keyId")
+        _save_locked(data, create_key=enable)
 
 
 # --------------------------------------------------------------- template / config
 
 
 def ensure_template() -> None:
-    if TEMPLATE.exists():
-        return
-    if not CONFIG.is_file():
-        raise RuntimeError(f"No config to use as template: {CONFIG}")
-    try:
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Invalid existing config: {exc}") from exc
-    _write_json(TEMPLATE, config)
+    if not TEMPLATE.is_file():
+        raise RuntimeError("Missing local Xray template. Rerun vpn-system/install-system.sh.")
 
 
 def replace_proxy(config: dict, outbound: dict) -> dict:
@@ -681,19 +753,10 @@ def replace_proxy(config: dict, outbound: dict) -> dict:
 
 
 def _apply_stability_defaults(config: dict) -> None:
-    """Keep DNS and outbound health checks working behind censorship.
-
-    A connectivity probe that is unreachable through the tunnel makes the
-    burst observatory mark every outbound as down, which makes DNS lookups
-    fail intermittently. DNS logging is also what the bypass watcher uses to
-    learn wildcard domain IPs.
-    """
+    """Only enable DNS logging for an explicit local template opt-in."""
     log = config.setdefault("log", {})
-    log["loglevel"] = "info"
-    log["dnsLog"] = True
-
-    dns = config.setdefault("dns", {})
-    dns["disableFallback"] = False
+    log["dnsLog"] = log.get("dnsLog") is True
+    log["loglevel"] = "info" if log["dnsLog"] else "warning"
 
     observatory = config.get("burstObservatory")
     if isinstance(observatory, dict):
@@ -701,14 +764,23 @@ def _apply_stability_defaults(config: dict) -> None:
         ping["connectivity"] = "https://www.gstatic.com/generate_204"
 
 
-def _config_from_template(node: dict) -> dict:
+def _runtime_config(node: dict) -> dict:
     ensure_template()
     try:
         config = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid template: {exc}") from exc
-    outbound, _ = make_outbound(node["uri"])
+    outbound, _ = make_outbound(_node_uri(node))
+    outbound["streamSettings"]["sockopt"] = {"mark": XRAY_MARK}
     config = replace_proxy(config, outbound)
+    for inbound in config.get("inbounds", []):
+        if inbound.get("protocol") == "tun":
+            # OS DNS queries enter TUN and are routed to Xray DNS. Avoid a
+            # resolvectl dependency that fails for unprivileged services.
+            settings = inbound.setdefault("settings", {})
+            settings.pop("autoSystemDnsToGateway", None)
+            _merge_dns(config, inbound.setdefault("tag", "tun-in"))
+            break
     _apply_stability_defaults(config)
     return config
 
@@ -735,66 +807,17 @@ def _is_config_object(value: object) -> bool:
     )
 
 
-def _outbound_meta(outbound: dict) -> tuple[str, int, str, str]:
-    try:
-        vnext = outbound["settings"]["vnext"][0]
-        host = str(vnext["address"])
-        port = int(vnext["port"])
-    except (KeyError, IndexError, TypeError, ValueError):
-        return "", 0, "tcp", "none"
-    stream = outbound.get("streamSettings") or {}
-    return (
-        host,
-        port,
-        str(stream.get("network") or "tcp"),
-        str(stream.get("security") or "none"),
-    )
-
-
-def config_node(config: dict) -> dict | None:
-    outbounds = [
-        outbound
-        for outbound in config.get("outbounds") or []
-        if isinstance(outbound, dict) and outbound.get("protocol") == "vless"
-    ]
-    if not outbounds:
-        return None
-    host, port, network, security = _outbound_meta(outbounds[0])
-    name = (
-        config.get("remarks")
-        or outbounds[0].get("tag")
-        or f"{host}:{port}"
-    )
-    return {
-        "id": config_id(config),
-        "name": str(name).strip(),
-        "kind": "config",
-        "config": config,
-        "host": host,
-        "port": port,
-        "transport": network,
-        "security": security,
-    }
-
-
-def _xray_asset_available(name: str) -> bool:
-    roots = []
-    env_root = os.environ.get("XRAY_LOCATION_ASSET")
-    if env_root:
-        roots.append(Path(env_root))
-    xray_bin = shutil.which("xray")
-    if xray_bin:
-        roots.append(Path(xray_bin).parent)
-    return any((root / name).is_file() for root in roots)
-
-
-def _config_needs_geo(config: dict) -> bool:
-    blob = json.dumps(config)
-    if "geosite:" in blob and not _xray_asset_available("geosite.dat"):
-        return True
-    if "geoip:" in blob and not _xray_asset_available("geoip.dat"):
-        return True
-    return False
+def _node_uri(node: dict) -> str:
+    """Extract connection parameters from cached pre-0.5.2 profiles too."""
+    if node.get("config"):
+        for outbound in node["config"].get("outbounds", []):
+            if isinstance(outbound, dict) and outbound.get("protocol") == "vless":
+                uri = _xray_uri(outbound)
+                if uri:
+                    return uri
+                break
+        raise ValueError("Invalid cached VLESS config")
+    return node["uri"]
 
 
 def _socks_inbound(port: int) -> dict:
@@ -812,14 +835,10 @@ def _socks_inbound(port: int) -> dict:
 
 
 def _probe_config(node: dict, port: int) -> dict:
-    if node.get("config"):
-        config = json.loads(json.dumps(node["config"]))
-        config["inbounds"] = [_socks_inbound(port)]
-        return config
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [_socks_inbound(port)],
-        "outbounds": [make_outbound(node["uri"])[0]],
+        "outbounds": [make_outbound(_node_uri(node))[0]],
     }
 
 
@@ -835,66 +854,27 @@ def _merge_dns(config: dict, tun_tag: str) -> None:
     if dns_tag not in tags:
         outbounds.append({"tag": dns_tag, "protocol": "dns", "settings": {}})
 
-    dns = config.setdefault("dns", {})
-    servers = dns.get("servers")
-    if not isinstance(servers, list) or not servers:
-        dns["servers"] = [{"address": "1.1.1.1", "port": 53}]
-    else:
-        cleaned = []
-        for server in servers:
-            if isinstance(server, str):
-                cleaned.append("1.1.1.1" if server in ("localhost", "127.0.0.1", "::1") else server)
-            elif isinstance(server, dict):
-                address = str(server.get("address") or "")
-                if address in ("localhost", "127.0.0.1", "::1"):
-                    server = dict(server)
-                    server["address"] = "1.1.1.1"
-                cleaned.append(server)
-            else:
-                cleaned.append(server)
-        dns["servers"] = cleaned
+    config["dns"] = {"servers": ["https://1.1.1.1/dns-query"], "disableFallback": True,
+                     "tag": "lunar-dns"}
 
     routing = config.setdefault("routing", {})
-    rules = routing.get("rules")
-    if not isinstance(rules, list):
-        rules = []
-        routing["rules"] = rules
-    rules.insert(
-        0,
+    rules = [
+        rule for rule in routing.get("rules", [])
+        if not (isinstance(rule, dict) and (
+            rule.get("inboundTag") == ["lunar-dns"]
+            or (rule.get("inboundTag") == [tun_tag] and rule.get("port") == 53)
+        ))
+    ]
+    routing["rules"] = rules
+    rules[:0] = [
         {
             "type": "field",
             "inboundTag": [tun_tag],
             "port": 53,
             "outboundTag": dns_tag,
         },
-    )
-
-
-def _runtime_config(node: dict) -> dict:
-    if not node.get("config"):
-        return _config_from_template(node)
-    config = json.loads(json.dumps(node["config"]))
-    ensure_template()
-    try:
-        template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Invalid template: {exc}") from exc
-    tun = json.loads(json.dumps(template["inbounds"][0]))
-    tun.setdefault(
-        "sniffing",
-        {"enabled": True, "destOverride": ["http", "tls", "quic"]},
-    )
-    tags = {
-        inbound.get("tag")
-        for inbound in config.get("inbounds") or []
-        if isinstance(inbound, dict)
-    }
-    while tun.get("tag") in tags:
-        tun["tag"] = f"{tun.get('tag', 'tun-in')}-1"
-    config.setdefault("inbounds", []).append(tun)
-    _merge_dns(config, tun.get("tag", "tun-in"))
-    _apply_stability_defaults(config)
-    return config
+        {"type": "field", "inboundTag": ["lunar-dns"], "outboundTag": "proxy"},
+    ]
 
 
 def write_config(config: dict, path: Path = CONFIG) -> None:
@@ -922,8 +902,7 @@ def validate_config(config: dict, xray_bin: str = "xray") -> None:
         except OSError:
             pass
     if result.returncode:
-        message = (result.stderr or result.stdout).strip()
-        raise RuntimeError(message or "Xray config test failed")
+        raise RuntimeError("Xray config test failed")
 
 
 def current_proxy_id() -> str | None:
@@ -935,6 +914,9 @@ def current_proxy_id() -> str | None:
         return None
     for outbound in config.get("outbounds") or []:
         if isinstance(outbound, dict) and outbound.get("tag") == "proxy":
+            stream = outbound.get("streamSettings") or {}
+            if stream.get("sockopt") == {"mark": XRAY_MARK}:
+                del stream["sockopt"]
             return outbound_id(outbound)
     return None
 
@@ -982,31 +964,103 @@ def service_action(action: str) -> dict:
     return {"action": action, "state": status.stdout.strip() or "unknown"}
 
 
+def _lock_compatible(config: dict) -> bool:
+    """Direct DNS is unavailable while locked. Require an IP bootstrap endpoint."""
+    try:
+        proxy = next(item for item in config["outbounds"] if item.get("tag") == "proxy")
+        endpoint = proxy["settings"]["vnext"][0]
+        return (proxy["protocol"] == "vless"
+                and proxy["streamSettings"]["sockopt"]["mark"] == XRAY_MARK
+                and ipaddress.ip_address(endpoint["address"]).version == 4
+                and endpoint["port"] not in (53, 853)
+                and any(i.get("protocol") == "tun" and i["settings"]["name"] == "xray0"
+                        for i in config["inbounds"]))
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, StopIteration):
+        return False
+
+
+def network_lock(action: str) -> str:
+    """Operate the optional host-wide firewall independently of xray.service."""
+    if action not in ("status", "on", "off"):
+        raise ValueError("Invalid kill switch action")
+    if action == "on" and (not CONFIG.is_file() or not _lock_compatible(json.loads(CONFIG.read_bytes()))):
+        raise RuntimeError("Apply an IPv4 server on a port other than 53 or 853 with the default TUN first")
+    result = subprocess.run(["sudo", "-n", LOCK_HELPER, action], capture_output=True, timeout=10)
+    state = result.stdout.strip()
+    if result.returncode or state not in (b"on", b"off") or (action != "status" and state != action.encode()):
+        raise RuntimeError("Check the kill switch installation and nftables")
+    return state.decode()
+
+
+def _service_active() -> bool:
+    result = subprocess.run(["/usr/bin/systemctl", "is-active", "xray.service"],
+                            capture_output=True, text=True, timeout=5)
+    if result.stdout.strip() not in ("active", "inactive", "failed"):
+        raise RuntimeError("Cannot determine Xray state; retry once the service settles")
+    return result.stdout.strip() == "active"
+
+
+def _check_tunnel(config: dict) -> None:
+    """Bind the HTTPS check to the TUN device. Never fall back to a direct request."""
+    name = next((i["settings"].get("name") for i in config["inbounds"] if i.get("protocol") == "tun"), None)
+    if not name or not re.fullmatch(r"[\w.-]{1,15}", name):
+        raise RuntimeError("The Xray template needs a named TUN interface")
+    for attempt in range(3):
+        result = subprocess.run(
+            ["curl", "-q", "--noproxy", "*", "-4", "--interface", f"if!{name}", "--max-time", "4",
+             "--silent", "--fail", "--output", "/dev/null", "https://1.1.1.1/"],
+            capture_output=True, timeout=6,
+        )
+        if result.returncode == 0 and _service_active():
+            return
+        if attempt < 2:
+            time.sleep(0.5)
+    raise RuntimeError("Tunnel HTTPS check failed")
+
+
+@contextmanager
+def applied_config(config: dict, restart: bool, xray_bin: str = "xray") -> Iterator[None]:
+    """Keep the previous configuration in memory until the caller commits its selection."""
+    validate_config(config, xray_bin)
+    if not _lock_compatible(config) and Path(LOCK_HELPER).is_file() and network_lock("status") == "on":
+        raise RuntimeError("The server is incompatible with the active kill switch")
+    previous = CONFIG.read_bytes() if CONFIG.exists() else None
+    was_active = restart and _service_active()
+    if was_active and previous is None:
+        raise RuntimeError("Cannot restore the running Xray configuration")
+    _write_json(CONFIG, config)
+    try:
+        if restart:
+            _restart_service()
+            _check_tunnel(config)
+        yield
+    except Exception as exc:
+        try:
+            if previous is None:
+                CONFIG.unlink(missing_ok=True)
+            else:
+                _atomic_write(CONFIG, previous)
+            if was_active:
+                _restart_service()
+                time.sleep(0.3)
+                if not _service_active():
+                    _systemctl("stop", "xray.service")
+                    raise RuntimeError("Service stopped: the previous configuration also failed")
+            elif restart:
+                _systemctl("stop", "xray.service")
+        except Exception:
+            raise RuntimeError("Xray rollback failed. Check the configuration and service.") from None
+        raise RuntimeError(f"Previous Xray configuration restored. {exc}") from None
+
+
 def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
-    """Write the runtime config for one node. The only path that touches it."""
+    """Commit the selection only after a requested restart and tunnel check succeed."""
     with locked():
         data = _load_locked()
-        profile, node = _find_node(data, profile_id, node_id)
-        config = _runtime_config(node)
-        validate_config(config)
-
-        if CONFIG.exists():
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            backup = CONFIG.with_name(CONFIG.name + ".backup-" + stamp)
-            shutil.copy2(CONFIG, backup)
-            os.chmod(backup, 0o600)
-        _write_json(CONFIG, config)
-
-        data["active"] = {"profile": profile_id, "node": node_id}
-        _save_locked(data)
-
-    if restart:
-        try:
-            _restart_service()
-        except RuntimeError as exc:
-            raise RuntimeError(
-                f"Config applied, but xray.service restart failed: {exc}"
-            ) from exc
+        _, node = _find_node(data, profile_id, node_id)
+        with applied_config(_runtime_config(node), restart):
+            data["active"] = {"profile": profile_id, "node": node_id}
+            _save_locked(data)
     return {"profile": profile_id, "node": node_id, "name": node["name"]}
 
 
@@ -1017,48 +1071,56 @@ def _restart_service() -> None:
 # ------------------------------------------------------------ subscription fetch
 
 
-def get_hwid() -> str:
-    """Stable device id. The existing value is never rewritten."""
-    HWID_FILE.parent.mkdir(parents=True, exist_ok=True)
+def _origin(url: str) -> tuple[str, int]:
     try:
-        os.chmod(HWID_FILE.parent, 0o700)
-    except OSError:
+        parsed = urlsplit(url)
+        if (parsed.scheme == "https" and parsed.hostname and parsed.username is None
+                and parsed.port != 0 and not any(c.isspace() or ord(c) < 32 for c in url)):
+            return parsed.hostname, parsed.port or 443
+    except ValueError:
         pass
+    raise ValueError("Expected an HTTPS subscription URL without user information")
 
-    if HWID_FILE.exists():
-        value = HWID_FILE.read_text(encoding="ascii").strip()
-        if re.fullmatch(r"[A-Za-z0-9=-]{10,64}", value):
-            return value
-        raise RuntimeError(f"Invalid HWID file: {HWID_FILE}")
 
-    value = uuid.uuid4().hex
-    fd = os.open(HWID_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="ascii") as handle:
-        handle.write(value + "\n")
-    return value
+class SubscriptionRedirect(HTTPRedirectHandler):
+    """Keep device headers and subscription traffic on the initial HTTPS origin."""
+
+    def redirect_request(self, req: Request, fp: object, code: int, msg: str,
+                         headers: object, newurl: str) -> Request | None:
+        if _origin(req.full_url) != _origin(newurl):
+            raise RuntimeError("Cross-origin subscription redirect blocked")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def get_hwid(url: str) -> str:
+    """Use a separate random ID per HTTPS origin, independent of the legacy HWID."""
+    host, port = _origin(url)
+    path = HWID_DIR / hashlib.sha256(f"{host}:{port}".encode()).hexdigest()
+    with locked():
+        HWID_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not path.exists():
+            _atomic_write(path, uuid.uuid4().hex.encode())
+        value = path.read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-f]{32}", value):
+            raise RuntimeError("Invalid VPN provider device ID")
+        return value
 
 
 def fetch_subscription(url: str, timeout: int = 30) -> bytes:
-    if not url.startswith("https://"):
-        raise RuntimeError("Only HTTPS subscription URLs are accepted.")
-
     headers = {
-        "User-Agent": "Lunar-VPN/0.2",
-        "x-hwid": get_hwid(),
+        "User-Agent": "Lunar-VPN/0.5.2",
+        "x-hwid": get_hwid(url),
         "x-device-os": "Linux",
-        "x-ver-os": os.uname().release,
         "x-device-model": "Linux Desktop",
     }
     request = Request(url, headers=headers, method="GET")
     try:
-        with urlopen(request, timeout=timeout) as response:
-            content_type = response.headers.get("Content-Type", "").split(";")[0]
+        with build_opener(SubscriptionRedirect()).open(request, timeout=timeout) as response:
             body = response.read(SUBSCRIPTION_LIMIT + 1)
             if len(body) > SUBSCRIPTION_LIMIT:
                 raise RuntimeError(
                     "Subscription response exceeds "
-                    f"{SUBSCRIPTION_LIMIT // (1024 * 1024)} MiB "
-                    f"(Content-Type: {content_type or 'unknown'})."
+                    f"{SUBSCRIPTION_LIMIT // (1024 * 1024)} MiB."
                 )
             if response.status != 200:
                 raise RuntimeError(
@@ -1066,8 +1128,8 @@ def fetch_subscription(url: str, timeout: int = 30) -> bytes:
                 )
     except HTTPError as exc:
         raise RuntimeError(f"Subscription request failed: HTTP {exc.code}.") from None
-    except URLError as exc:
-        raise RuntimeError(f"Subscription request failed: {exc.reason}.") from None
+    except (URLError, OSError, ValueError):
+        raise RuntimeError("Subscription request failed. Check HTTPS and redirects.") from None
 
     if not body.strip():
         raise RuntimeError("Subscription server returned an empty response.")
@@ -1086,11 +1148,18 @@ def nodes_from_payload(text: str) -> list[dict]:
         for item in data:
             if not _is_config_object(item):
                 continue
-            if _config_needs_geo(item):
-                continue
-            node = config_node(item)
-            if node:
-                nodes.append(node)
+            for outbound in item["outbounds"]:
+                if not isinstance(outbound, dict):
+                    continue
+                try:
+                    uri = _xray_uri(outbound)
+                    if uri:
+                        node = node_from_uri(uri)
+                        if item.get("remarks"):
+                            node["name"] = str(item["remarks"])
+                        nodes.append(node)
+                except (ValueError, TypeError, AttributeError):
+                    continue
         if not nodes:
             raise ValueError("No usable VLESS configs found in subscription")
         return _dedupe(nodes)
@@ -1295,7 +1364,6 @@ def remove_node(profile_id: str, node_id: str) -> dict:
 
 def public_state() -> dict:
     state = load_state()
-    ensure_template()
 
     proxy_id = current_proxy_id()
     runtime_id = current_config_id()
@@ -1309,16 +1377,20 @@ def public_state() -> dict:
             if known:
                 break
 
-    # Config nodes get DNS plumbing added on apply, which changes their
-    # runtime hash; trust the recorded selection when it still exists.
-    if known is None and runtime_id:
-        stored = state.get("active")
-        if stored:
-            for profile in state["profiles"]:
-                if profile["id"] != stored.get("profile"):
+    # Legacy cached provider configs have a different ID from the rebuilt proxy.
+    # Never label a stale recorded selection as the current server.
+    if known is None and proxy_id:
+        for profile in state["profiles"]:
+            for node in profile["nodes"]:
+                if not node.get("config"):
                     continue
-                if any(node["id"] == stored.get("node") for node in profile["nodes"]):
-                    known = {"profile": profile["id"], "node": stored["node"]}
+                try:
+                    if node_from_uri(_node_uri(node))["id"] == proxy_id:
+                        known = {"profile": profile["id"], "node": node["id"]}
+                        break
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            if known:
                 break
 
     profiles = []
@@ -1329,7 +1401,7 @@ def public_state() -> dict:
                 "name": profile["name"],
                 "kind": profile["kind"],
                 "updated": profile.get("updated"),
-                "lastError": profile.get("lastError"),
+                "lastError": "Refresh failed" if profile.get("lastError") else None,
                 "nodes": [
                     {
                         "id": node["id"],
@@ -1346,6 +1418,7 @@ def public_state() -> dict:
         )
 
     return {
+        "protected": bool(state.get("_keyId")),
         "profiles": profiles,
         "active": known,
         "activeKnown": known is not None,
@@ -1429,6 +1502,7 @@ def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> 
                 probe = subprocess.run(
                     [
                         curl_bin,
+                        "-q", "--noproxy", "",
                         "--socks5-hostname",
                         f"127.0.0.1:{port}",
                         "--max-time",
@@ -1517,6 +1591,7 @@ def _curl_measure(
 ) -> dict:
     args = [
         curl_bin,
+        "-q", "--noproxy", "",
         "--socks5-hostname",
         f"127.0.0.1:{port}",
         "--connect-timeout",

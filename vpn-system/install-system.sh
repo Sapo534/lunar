@@ -28,10 +28,9 @@ chmod 440 "$tmp/sudoers"
 visudo -cf "$tmp/sudoers" >/dev/null
 printf 'BYPASS_USER=%s\n' "$TARGET_USER" > "$tmp/bypass.env"
 
-# Only apply creates the runtime config. An existing config can also serve
-# as the user's own template (see xray_core.ensure_template).
+# Use a trusted local template, never a downloaded runtime configuration.
 runuser -u "$TARGET_USER" -- install -d -m 700 "$XRAY_DIR"
-if [[ ! -e "$XRAY_DIR/config.json" && ! -e "$XRAY_DIR/template.json" ]]; then
+if [[ ! -e "$XRAY_DIR/template.json" ]]; then
     runuser -u "$TARGET_USER" -- install -m 600 \
         "$DIR/xray-base-config.json" "$XRAY_DIR/template.json"
     echo "Created Xray template. Apply a server in Lunar VPN to connect."
@@ -39,6 +38,8 @@ fi
 
 install -Dm755 "$DIR/vpn-bypass-apply" /usr/local/bin/vpn-bypass-apply
 install -Dm755 "$DIR/vpn-bypass-dns-watch" /usr/local/bin/vpn-bypass-dns-watch
+install -Dm755 "$DIR/lunar-vpn-lock" /usr/local/bin/lunar-vpn-lock
+install -Dm644 "$DIR/lunar-vpn-lock.nft" /etc/lunar-vpn/lunar-vpn-lock.nft
 install -Dm644 "$tmp/bypass.env" /etc/lunar-vpn/bypass.env
 install -Dm644 "$DIR/vpn-bypass.service" /etc/systemd/system/vpn-bypass.service
 install -Dm644 "$DIR/vpn-bypass-dns-watch.service" /etc/systemd/system/vpn-bypass-dns-watch.service
@@ -46,16 +47,22 @@ install -Dm440 "$tmp/sudoers" /etc/sudoers.d/lunar-vpn
 
 # --- Xray core wiring (package: xray-bin or xray from the AUR) ---
 if [[ -f /usr/lib/systemd/system/xray.service ]]; then
-    # Keep override.conf for local settings. The package supplies CAP_NET_ADMIN.
+    # Do not assume the base unit grants capabilities after switching to a non-root user.
     cat > "$tmp/50-lunar-vpn.conf" <<EOF
 [Unit]
 ConditionPathExists=$XRAY_DIR/config.json
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 User=$TARGET_USER
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
 ExecStart=
 ExecStart=/usr/bin/xray run -config "$XRAY_DIR/config.json"
-Restart=always
+Restart=on-failure
+RestartSec=5
 EOF
     install -Dm644 "$tmp/50-lunar-vpn.conf" /etc/systemd/system/xray.service.d/50-lunar-vpn.conf
     systemctl enable xray.service
@@ -79,7 +86,8 @@ echo
 systemctl --no-pager --lines=5 status vpn-bypass.service || true
 echo
 echo "vpn-bypass now starts and stops with xray.service."
-echo "Wildcard entries (*.example.com) are learned from Xray DNS and expire after 6h."
+echo "Dynamic domain bypass requires explicit DNS logging in the local template."
+echo "The optional kill switch blocks all direct traffic, including bypass apps."
 echo
 echo "Verify after applying a server (as your user):"
 echo "  novpn curl -s https://api.ipify.org; echo"

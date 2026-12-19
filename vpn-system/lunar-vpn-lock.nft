@@ -1,0 +1,14 @@
+# Independent of Xray's lifetime. Replace only this table in one transaction.
+destroy table inet lunar_vpn_lock
+table inet lunar_vpn_lock {
+    chain output {
+        type filter hook output priority filter; policy drop;
+        oifname "lo" accept
+        meta nfproto ipv4 oifname "xray0" accept
+        # Block direct DNS even for marked sockets. No bypass or IPv6 exception.
+        udp dport { 53, 853 } drop
+        tcp dport { 53, 853 } drop
+        meta nfproto ipv4 meta mark 0x4c550001 accept
+        meta nfproto ipv4 udp sport 68 udp dport 67 accept
+    }
+}

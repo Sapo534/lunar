@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,9 +20,7 @@ import xray_core as core  # noqa: E402
 
 
 def _stdin_value() -> str:
-    value = os.environ.get("LUNAR_XRAY_STDIN", "").strip()
-    if not value:
-        value = sys.stdin.read().strip()
+    value = sys.stdin.readline().strip()
     if not value:
         raise ValueError("Expected input on stdin")
     return value
@@ -87,6 +85,16 @@ def cmd_apply(args: argparse.Namespace) -> int:
 def cmd_service(args: argparse.Namespace) -> int:
     result = core.service_action(args.action)
     print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+def cmd_lock(args: argparse.Namespace) -> int:
+    print(core.network_lock(args.action))
+    return 0
+
+
+def cmd_protect(args: argparse.Namespace) -> int:
+    core.protect_profiles(args.action == "on")
     return 0
 
 
@@ -171,6 +179,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_service.add_argument("action", choices=("start", "stop", "restart"))
     p_service.set_defaults(func=cmd_service)
 
+    p_lock = sub.add_parser("lock", help="control the host-wide kill switch until reboot")
+    p_lock.add_argument("action", choices=("status", "on", "off"))
+    p_lock.set_defaults(func=cmd_lock)
+
+    p_protect = sub.add_parser("protect", help="encrypt or decrypt saved profiles using Secret Service")
+    p_protect.add_argument("action", choices=("on", "off"))
+    p_protect.set_defaults(func=cmd_protect)
+
     p_remove = sub.add_parser("remove", help="remove a profile or node")
     p_remove.add_argument("profile")
     p_remove.add_argument("node", nargs="?")
@@ -205,6 +221,9 @@ def main() -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
+    except subprocess.TimeoutExpired:
+        print("Error: VPN command timed out", file=sys.stderr)
+        return 1
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

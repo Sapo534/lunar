@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# Fixed policy only. Never read a user's configuration as root.
+set -euo pipefail
+[[ $# == 1 ]] || exit 2
+case "$1" in
+    on) /usr/bin/nft -f /etc/lunar-vpn/lunar-vpn-lock.nft ;;
+    off) /usr/bin/nft destroy table inet lunar_vpn_lock ;;
+    status) ;;
+    *) exit 2 ;;
+esac
+tables=$(/usr/bin/nft list tables)
+if /usr/bin/grep -Fxq 'table inet lunar_vpn_lock' <<< "$tables"; then
+    chain=$(/usr/bin/nft list chain inet lunar_vpn_lock output)
+    [[ $chain == *"hook output"*"policy drop;"* ]] || exit 1
+    echo on
+else
+    echo off
+fi

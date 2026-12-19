@@ -635,3 +635,120 @@ def test_failed_write_can_be_retried(desktop: Desktop) -> None:
         editor.call("apply")
         editor.expect(dirty=False, error="")
         assert json.loads(desktop.settings.read_text())["theme"] == "light"
+
+
+def test_vpn_controls_offscreen(desktop: Desktop) -> None:
+    """Run only the VPN page against private command stubs, including the import pipe."""
+    home = desktop.config.parent
+    bin_dir = home / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    desktop.env.update(PATH=f"{bin_dir}:{desktop.env['PATH']}")
+    for name in ("vpn-bypass", "systemctl", "xray-servers"):
+        command = bin_dir / name
+        command.write_text("""#!/usr/bin/env python
+import json, os, sys
+from pathlib import Path
+home = Path.home()
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+if name == 'systemctl':
+    print('inactive')
+elif name == 'xray-servers':
+    if args[0] == 'list':
+        nodes = [
+            {'id': 'n-111111111111', 'name': '🇩🇪 Karlsruhe', 'host': '192.0.2.1',
+             'port': 443, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
+            {'id': 'n-222222222222', 'name': '🇩🇪 Karlsruhe', 'host': '192.0.2.2',
+             'port': 2113, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
+            {'id': 'n-333333333333', 'name': '🇩🇪 Berlin', 'host': '192.0.2.3',
+             'port': 443, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
+        ]
+        print(json.dumps({'profiles': [{'id': 'sub-test', 'name': 'Test', 'kind': 'subscription',
+                                        'nodes': nodes, 'lastError': None}],
+                          'active': None, 'activeKnown': False,
+                          'protected': (home / 'protected').exists()}))
+    elif args[0] == 'apply':
+        with (home / 'applied').open('a') as log:
+            log.write(' '.join(args) + '\\n')
+    elif args[0] == 'lock':
+        if args[1] == 'on':
+            (home / 'locked').touch()
+        print('on' if (home / 'locked').exists() else 'off')
+    elif args[0] == 'protect':
+        (home / 'protected').touch()
+    elif args[0] == 'import-sub':
+        assert 'LUNAR_XRAY_STDIN' not in os.environ and len(args) == 1
+        assert sys.stdin.readline().strip() == 'https://test.invalid/sample'
+        (home / 'imported').touch()
+    else:
+        (home / 'unexpected').touch()
+""")
+        command.chmod(0o700)
+    page = desktop.app / "controlcenter/VpnPage.qml"
+    page.write_text(page.read_text().replace("id: page", """id: page
+    function testImport() {
+        subField.text = "https://test.invalid/sample"
+        importSubscription()
+    }""", 1))
+    (desktop.app / "vpn.qml").write_text("""
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "controlcenter"
+ShellRoot {
+    Window {
+        width: 420; height: 640; visible: true
+        VpnPage { id: vpn; anchors.fill: parent }
+    }
+    IpcHandler {
+        target: "probe"
+        function state(): string {
+            return JSON.stringify({ready: vpn.profilesReady, lock: vpn.lockState,
+                encrypted: vpn.protectedProfiles, armed: vpn.armedSecurity,
+                busy: vpn.busy, notice: vpn.message?.key,
+                rows: vpn.rows.map(r => ({kind: r.kind, count: r.count || 0,
+                    collapsed: r.collapsed ?? null,
+                    nodeId: r.kind === 'group' ? r.first.id : (r.node?.id || '')}))})
+        }
+        function open(): void { vpn.active = true }
+        function toggle(name: string): void { vpn.toggleSecurity(name, true) }
+        function importSub(): void { vpn.testImport() }
+        function expand(index: int): void { vpn.toggleGroup(vpn.rows[index].key) }
+        function connect(index: int): void { vpn.activateRow(vpn.rows[index]) }
+    }
+}
+""")
+    with desktop.run("vpn", ready=False) as instance:
+        instance.expect(ready=False, lock="unknown")
+        instance.call("open")
+        instance.expect(ready=True, lock="off", encrypted=False)
+        instance.call("toggle", "lock")
+        instance.expect(armed="lockon", lock="off")
+        assert not (home / "locked").exists()
+        instance.call("toggle", "lock")
+        instance.expect(armed="", lock="on", busy=False)
+        instance.call("toggle", "protect")
+        instance.expect(armed="protecton", encrypted=False)
+        instance.call("toggle", "protect")
+        instance.expect(armed="", encrypted=True, busy=False)
+        instance.call("importSub")
+        instance.expect(notice="SUBSCRIPTION ADDED", busy=False)
+        assert (home / "imported").exists()
+        rows = json.loads(instance.call("state"))["rows"]
+        assert [row["kind"] for row in rows] == ["header", "group", "node"]
+        assert rows[1]["count"] == 2 and rows[1]["collapsed"]
+        assert rows[1]["nodeId"] == "n-111111111111"
+        instance.call("connect", "1")
+        instance.expect(notice="APPLIED", busy=False)
+        assert (home / "applied").read_text().splitlines()[-1] == \
+            "apply sub-test n-111111111111 --restart"
+        instance.call("expand", "1")
+        rows = json.loads(instance.call("state"))["rows"]
+        assert [row["kind"] for row in rows] == ["header", "group", "node", "node", "node"]
+        assert [row["nodeId"] for row in rows[2:4]] == ["n-111111111111", "n-222222222222"]
+        assert rows[1]["collapsed"] is False
+        instance.call("connect", "3")
+        instance.expect(notice="APPLIED", busy=False)
+        assert (home / "applied").read_text().splitlines()[-1] == \
+            "apply sub-test n-222222222222 --restart"
+        assert not (home / "unexpected").exists()
