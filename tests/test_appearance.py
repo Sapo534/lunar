@@ -20,7 +20,8 @@ STYLE = {key: high for key, (_, high) in backend.RANGES.items()} | {
 
 
 @pytest.fixture
-def config(tmp_path: Path) -> Path:
+def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
     directory = tmp_path / "xdg config"
     (directory / "lunar").mkdir(parents=True)
     return directory
@@ -84,6 +85,8 @@ def test_unmanaged_and_linked_files_are_preserved(config: Path) -> None:
 def test_native_verification_failure_preserves_previous_files(
     config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(backend, "hyprland_command", lambda *args: pytest.fail("Reload before commit"))
+
     def reject(path: Path) -> None:
         assert path.name == "appearance.lua"
         raise subprocess.CalledProcessError(1, "Hyprland")
@@ -96,6 +99,93 @@ def test_native_verification_failure_preserves_previous_files(
     assert saved.read_text() == "{}"
     assert not (config / "lunar/appearance.lua").exists()
     assert not (config / "lunar/wofi.css").exists()
+
+
+def test_reload_only_after_changed_window_or_animation_files(
+    config: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = config / "lunar/settings.json"
+    appearance = config / "lunar/appearance.lua"
+    animations = config / "lunar/animations.lua"
+    calls = []
+
+    def reload(*args: str) -> bool:
+        assert args == ("reload", "config-only")
+        settings = json.loads(saved.read_text())
+        assert appearance.exists() == bool(settings.get("behavior"))
+        assert animations.exists() == bool(settings.get("animations"))
+        calls.append(settings)
+        return True
+
+    monkeypatch.setattr(backend, "verify_lua", lambda path: None)
+    monkeypatch.setattr(backend, "hyprland_command", reload)
+    behavior = {"layout": "master", "followMouse": 0}
+    curve = {"duration": 345, "x1": 23, "y1": 100, "x2": 32, "y2": 100}
+    backend.commit(config, None, {"behavior": behavior, "animations": {"windows": curve}}, COLORS)
+    assert len(calls) == 1
+    backend.commit(config, saved.read_text(), {"language": "ru_RU", "toolkits": {"gtk": True}}, COLORS)
+    assert len(calls) == 1
+    backend.commit(config, saved.read_text(), {"animations": {}}, COLORS)
+    assert len(calls) == 2
+    backend.commit(config, saved.read_text(), {"behavior": {}}, COLORS)
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize("failure", [FileNotFoundError(), subprocess.TimeoutExpired("hyprctl", 2),
+                                     subprocess.CalledProcessError(1, "hyprctl")])
+def test_reload_unavailable(monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
+    assert backend.hyprland_command("reload", "config-only")
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")
+    assert not backend.hyprland_command("reload", "config-only")
+
+
+def test_cursor_upgrade_and_combined_failure(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = config / "lunar/settings.json"
+    saved.write_text('{"toolkits":{"cursorEnabled":true,"cursor":"Legacy"}}')
+    monkeypatch.setenv("XCURSOR_THEME", "Legacy")
+    monkeypatch.setenv("HYPRCURSOR_THEME", "Personal")
+    monkeypatch.setenv("HYPRCURSOR_SIZE", "30")
+    calls = []
+
+    def reject(*args: str) -> bool:
+        calls.append(args)
+        return False
+
+    monkeypatch.setattr(backend, "hyprland_command", reject)
+    monkeypatch.setattr(backend, "verify_lua", lambda path: None)
+    draft = {"toolkits": {}, "hyprland": STYLE}
+    assert backend.commit(config, saved.read_text(), draft, COLORS) == 7
+    assert calls == [("reload", "config-only"), ("setcursor", "--", "Personal", "30")]
+    assert json.loads(saved.read_text()) == draft
+
+
+def test_cursor_fallback_and_inactive_changes(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = config / "lunar/settings.json"
+    monkeypatch.delenv("HYPRCURSOR_THEME", raising=False)
+    monkeypatch.delenv("XCURSOR_THEME", raising=False)
+    monkeypatch.setenv("HYPRCURSOR_SIZE", "24")
+    monkeypatch.setenv("XCURSOR_SIZE", "24")
+    calls = []
+
+    def record(*args: str) -> bool:
+        calls.append(args)
+        return True
+
+    monkeypatch.setattr(backend, "hyprland_command", record)
+    monkeypatch.setattr(backend, "verify_lua", lambda path: None)
+    options = {"cursorEnabled": True, "cursor": "First", "hyprcursor": "Primary"}
+    backend.commit(config, None, {"toolkits": options}, COLORS)
+    options["cursor"] = "Second"
+    backend.commit(config, saved.read_text(), {"toolkits": options}, COLORS)
+    options["hyprcursor"] = ""
+    backend.commit(config, saved.read_text(), {"toolkits": options}, COLORS)
+    backend.commit(config, saved.read_text(), {"toolkits": {}}, COLORS)
+    assert calls == [("setcursor", "--", theme, "24") for theme in ("Primary", "Second", "default")]
 
 
 def test_racing_edit_during_validation(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:

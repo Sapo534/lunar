@@ -488,6 +488,99 @@ def test_folded_directory_blocks_save_until_repaired(desktop: Desktop) -> None:
         assert (directory / "lunar-colors.conf").is_file()
 
 
+@pytest.fixture
+def hyprctl_log(desktop: Desktop) -> Path:
+    home = desktop.config.parent
+    desktop.env.update(PATH=f"{home}:{desktop.env['PATH']}", HYPRLAND_INSTANCE_SIGNATURE="fake")
+    log = home / "reloads"
+    fake = home / "hyprctl"
+    fake.write_text("""#!/bin/sh
+echo "$*" >> "$HOME/reloads"
+if [ -f "$HOME/reject" ]; then echo rejected; else echo ok; fi
+""")
+    fake.chmod(0o700)
+    return log
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Hyprland with Lua support")
+def test_automatic_reload_and_recovery(desktop: Desktop, hyprctl_log: Path) -> None:
+    home = desktop.config.parent
+    log = hyprctl_log
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Windows")
+        editor.click("Manage Hyprland appearance")
+        editor.click("Cancel")
+        editor.click("Manage Hyprland appearance")
+        assert not log.exists()
+        (home / "reject").touch()
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, pending=False,
+                      warning="Settings saved. Hyprland reload failed. Run hyprctl reload config-only.")
+        assert json.loads(desktop.settings.read_text())["hyprland"]["enabled"]
+        assert log.read_text().splitlines() == ["reload config-only"]
+        (home / "reject").unlink()
+        shell.expect(writable=True, hyprlandEnabled=True)
+        shell.call("change", '{"theme":"light"}')
+        shell.expect(writable=True, theme="light", error="")
+        editor.expect(theme="light")
+        assert log.read_text().splitlines() == ["reload config-only"] * 2
+        editor.click("Manage Hyprland appearance")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, error="", warning="")
+        assert log.read_text().splitlines() == ["reload config-only"] * 3
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Hyprland with Lua support")
+def test_live_cursor_and_reset(desktop: Desktop, hyprctl_log: Path) -> None:
+    home = desktop.config.parent
+    icons = home / ".icons"
+    (icons / "Sample Cursor/cursors").mkdir(parents=True)
+    (icons / "Sample Hyprcursor").mkdir()
+    (icons / "Sample Hyprcursor/manifest.hl").touch()
+    desktop.env.update(XDG_DATA_DIRS=str(home), HYPRCURSOR_THEME="Original", HYPRCURSOR_SIZE="28")
+    hardware = desktop.settings.with_name("hardware.lua")
+    personal = """-- hl.env("XCURSOR_SIZE", "50")
+hl.env('HYPRCURSOR_THEME', 'Original')
+hl.env("HYPRCURSOR_SIZE", "28")
+"""
+    hardware.write_text(personal)
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Desktop styles")
+        editor.expect(cursorOverrides=["HYPRCURSOR_SIZE", "HYPRCURSOR_THEME"])
+        editor.click("Set Xcursor theme")
+        editor.click("Cancel")
+        assert not hyprctl_log.exists()
+        editor.click("Set Xcursor theme")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, warning="")
+        assert hyprctl_log.read_text().splitlines() == ["setcursor -- Sample Cursor 24"]
+        editor.select("Hyprcursor theme", 1)
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, warning="")
+        assert hyprctl_log.read_text().splitlines()[-1] == "setcursor -- Sample Hyprcursor 24"
+        editor.call("change", '{"toolkits":{"hyprcursor":"Sample Hyprcursor","cursorSize":32}}')
+        (home / "reject").touch()
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, error="",
+                      warning="Settings saved. Could not update the cursor. Start a new Hyprland session.")
+        assert hyprctl_log.read_text().splitlines()[-1] == "setcursor -- Sample Hyprcursor 32"
+        assert json.loads(desktop.settings.read_text())["toolkits"]["cursorSize"] == 32
+    (home / "reject").unlink()
+    desktop.env.update(HYPRCURSOR_THEME="Sample Hyprcursor", HYPRCURSOR_SIZE="32")
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Desktop styles")
+        editor.click("Reset desktop styles")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, warning="")
+        assert hyprctl_log.read_text().splitlines()[-1] == "setcursor -- Original 28"
+        assert "cursorRestore" not in json.loads(desktop.settings.read_text())
+        assert not desktop.settings.with_name("toolkits.lua").exists()
+        assert hardware.read_text() == personal
+
+
 @pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Hyprland with Lua support")
 def test_window_controls_and_hyprland_config(desktop: Desktop) -> None:
     fragment = desktop.config / "lunar/appearance.lua"

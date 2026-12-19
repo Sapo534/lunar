@@ -216,7 +216,19 @@ def replace_files(changes: dict[Path, str | None], settings: Path, baseline: str
             rollback.pop_all()
 
 
-def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: dict[str, str]) -> None:
+def hyprland_command(*args: str) -> bool:
+    """Request a live change only in the current Hyprland session."""
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return True  # Offline edits take effect at login.
+    try:
+        result = subprocess.run(["hyprctl", *args], capture_output=True, check=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == b"ok"
+
+
+def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: dict[str, str]) -> int:
+    """Raise on save failure; return a warning code for failed live updates."""
     settings = config / "lunar/settings.json"
     if settings.parent.is_symlink() or config.is_symlink():
         raise LinkedDirectory("Refusing linked settings directory")
@@ -263,18 +275,26 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
                 raise ValueError("Unmanaged configuration")
             if old != output.get(key):
                 changes[path] = output.get(key)
+        cursor = personalization.cursor_change(saved, pending) if "toolkits" in draft else None
         changes[settings] = json.dumps(pending, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         replace_files(changes, settings, baseline)
+        reload_needed = any(config / TARGETS[key] in changes for key in ("hyprland", "animations"))
+        reloaded = not reload_needed or hyprland_command("reload", "config-only")
+        # Set the cursor after reload, even if the reload was not acknowledged.
+        cursor_ok = not cursor or hyprland_command("setcursor", "--", cursor[0], str(cursor[1]))
         if "wallpapers" in draft:
             personalization.apply_wallpapers(pending.get("wallpapers", {}), config,
                                              saved.get("wallpapers"))
+        if not cursor_ok:
+            return 6 if reloaded else 7
+        return 0 if reloaded else 5
 
 
 def main() -> int:
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     try:
         request = json.loads(sys.stdin.readline())
-        commit(config, request["baseline"], request["draft"], request["colors"])
+        return commit(config, request["baseline"], request["draft"], request["colors"])
     except Conflict:
         return 10
     except LinkedDirectory:
@@ -285,7 +305,6 @@ def main() -> int:
     except OSError as error:
         print(error, file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":

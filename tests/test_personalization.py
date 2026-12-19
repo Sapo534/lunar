@@ -26,6 +26,7 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (directory / "lunar").mkdir(parents=True)
     for key in ("HOME", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CACHE_HOME"):
         monkeypatch.setenv(key, str(tmp_path))
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(directory))
     return directory
 

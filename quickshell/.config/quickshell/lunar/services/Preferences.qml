@@ -20,6 +20,7 @@ Singleton {
     property var pending: null
     property bool conflict: false
     property string error: ""
+    property string warning: ""
     readonly property bool writable: ready && !pending && !conflict && (editor || !draft)
     readonly property string language: draft?.language ?? saved.language ?? ""
     readonly property string theme: draft?.theme ?? saved.theme ?? "dark"
@@ -50,6 +51,7 @@ Singleton {
         for (const key of Object.keys(next))
             if (JSON.stringify(next[key]) === JSON.stringify(baseline[key])) delete next[key]
         draft = Object.keys(next).length ? next : null
+        warning = ""
         if (!draft) error = ""
         if (!editor) apply()
     }
@@ -89,10 +91,14 @@ Singleton {
         stdinEnabled: true
         onStarted: write(request)
         onExited: (code, status) => {
-            if (code === 0 && status === 0) {
+            if ([0, 5, 6, 7].includes(code) && status === 0) {
                 root.saved = root.pending
                 root.pending = null
                 root.cancel()
+                root.warning = code === 5 ? "Settings saved. Hyprland reload failed. Run hyprctl reload config-only."
+                    : code === 6 ? "Settings saved. Could not update the cursor. Start a new Hyprland session."
+                    : code === 7 ? "Settings saved. Hyprland reload and cursor update failed. Start a new Hyprland session."
+                    : ""
                 root.ready = false
                 file.reload()
                 return

@@ -17,6 +17,20 @@ def children(directory: Path) -> list[Path]:
         return []
 
 
+def cursor_overrides(path: Path) -> list[str]:
+    """Report direct cursor environment assignments without running personal Lua."""
+    try:
+        if not path.is_file():
+            return []
+        source = path.read_text(errors="replace")
+    except OSError:
+        return []
+    return sorted(set(re.findall(
+        r"""^\s*hl\.env\s*\(\s*["']((?:HYPR|X)CURSOR_(?:THEME|SIZE))["']\s*,""",
+        source, re.MULTILINE,
+    )))
+
+
 def catalog() -> dict[str, list[str]]:
     home = Path.home()
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
@@ -47,6 +61,7 @@ def catalog() -> dict[str, list[str]]:
         "icons": sorted(icons, key=str.casefold),
         "cursors": sorted(cursors, key=str.casefold),
         "hyprcursors": sorted(hyprcursors, key=str.casefold),
+        "cursorOverrides": cursor_overrides(config / "lunar/hardware.lua"),
         "wallpapers": list(dict.fromkeys(str(p) for p in files if p.suffix.lower() in IMAGE_TYPES and p.is_file())),
     }
 

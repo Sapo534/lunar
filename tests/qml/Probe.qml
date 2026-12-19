@@ -37,13 +37,15 @@ Scope {
             return JSON.stringify({
                 ready: Preferences.ready, writable: Preferences.writable,
                 dirty: !!Preferences.draft, pending: !!Preferences.pending,
-                conflict: Preferences.conflict, error: Preferences.error,
+                conflict: Preferences.conflict, error: Preferences.error, warning: Preferences.warning,
+                hyprlandEnabled: Preferences.hyprland.enabled === true,
                 theme: Theme.mode, accent: Theme.colors.accent, language: I18n.language,
                 panel: Preferences.panel, previewing: Preferences.previewing,
                 panels: probe.panels.map(row => [row.atBottom, row.positions.center, row.positions.workspaces,
                                                   row.positions.player, row.positions.clock]),
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
                 images: probe.editorWindow?.resources.wallpapers.length,
+                cursorOverrides: probe.editorWindow?.resources.cursorOverrides,
                 displaysReady: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Test automatic layout")),
                 confirming: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Keep"))
             })

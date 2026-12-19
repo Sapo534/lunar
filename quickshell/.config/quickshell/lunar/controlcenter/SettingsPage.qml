@@ -29,9 +29,10 @@ Flickable {
 
         Text {
             Layout.fillWidth: true
-            visible: !!Preferences.draft || !!Preferences.error
-            text: Preferences.error ? I18n.t(Preferences.error) : I18n.t("Preview in Lunar Settings")
-            color: Preferences.error ? Theme.error : Theme.muted
+            visible: !!Preferences.draft || !!Preferences.error || !!Preferences.warning
+            text: I18n.t(Preferences.error || Preferences.warning || "Preview in Lunar Settings")
+            color: Preferences.error ? Theme.error : Preferences.warning ? Theme.warning : Theme.muted
+            wrapMode: Text.Wrap
             font.family: "monospace"
             font.pixelSize: 11
         }

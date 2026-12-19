@@ -49,6 +49,13 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [x] Configure panel placement and reorder widgets by dragging them.
 - [x] Customize workspace indicators, window behavior and notification styling.
 
+## v0.5.1 — Hyprland
+
+- [x] Automatically reload saved window and animation changes without reloading
+      monitors. Keep saved settings and show recovery instructions if reload fails.
+- [x] Apply cursor themes and size immediately, warn about personal cursor
+      overrides and restore the previous cursor when management is disabled.
+
 ## v0.6 — Personalization+
 
 - [ ] Save and switch between named appearance profiles and built-in presets.

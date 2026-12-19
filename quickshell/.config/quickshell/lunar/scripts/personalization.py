@@ -183,6 +183,52 @@ def qt_scheme(colors: dict[str, str]) -> str:
     return text
 
 
+def managed_cursor(options: dict[str, Any]) -> tuple[str, int] | None:
+    """Hyprland takes one theme. Prefer Hyprcursor over the Xcursor fallback."""
+    theme = options.get("hyprcursor") or (options.get("cursor") if options.get("cursorEnabled") else "")
+    return (theme, options.get("cursorSize", 24)) if theme else None
+
+
+def original_cursor(previous: dict[str, Any]) -> tuple[str, int]:
+    """On upgrade, ignore inherited values that came from Lunar's previous overrides."""
+    default_size = 24
+    for prefix, managed in (("HYPRCURSOR", previous.get("hyprcursor")),
+                            ("XCURSOR", previous.get("cursor") if previous.get("cursorEnabled") else None)):
+        theme = os.environ.get(f"{prefix}_THEME", "")
+        raw = os.environ.get(f"{prefix}_SIZE", "")
+        size = int(raw) if re.fullmatch(r"[1-9][0-9]{0,2}", raw) else 24
+        if size > 256:
+            size = 24
+        if not theme and not managed and default_size == 24:
+            default_size = size
+        if NAME.fullmatch(theme) and theme != managed:
+            return theme, size
+    return "default", default_size
+
+
+def cursor_change(saved: dict[str, Any], pending: dict[str, Any]) -> tuple[str, int] | None:
+    """Stage the restore point with the settings, then return the desired live cursor."""
+    previous = saved.get("toolkits", {})
+    if not isinstance(previous, dict):
+        previous = {}
+    before = managed_cursor(previous)
+    after = managed_cursor(pending.get("toolkits", {}))
+    if before == after:
+        return None
+    restore = saved.get("cursorRestore") if before else None
+    if (isinstance(restore, dict) and isinstance(restore.get("theme"), str)
+            and NAME.fullmatch(restore["theme"]) and type(restore.get("size")) is int
+            and 1 <= restore["size"] <= 256):
+        theme, size = restore["theme"], restore["size"]
+    else:
+        theme, size = original_cursor(previous)
+    if after:
+        pending["cursorRestore"] = {"theme": theme, "size": size}
+        return after
+    pending.pop("cursorRestore", None)
+    return theme, size
+
+
 def toolkits(options: dict[str, Any], colors: dict[str, str], config: Path) -> dict[str, str]:
     for key in ("gtk", "qt", "cursorEnabled"):
         if type(options.get(key, False)) is not bool:

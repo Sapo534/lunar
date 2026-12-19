@@ -205,5 +205,5 @@ ColumnLayout {
             }
         }
     }
-    Hint { text: I18n.t("Editing enables the override. Turn it off to restore the original timing, then apply and run hyprctl reload.") }
+    Hint { text: I18n.t("Editing enables the override. Turn it off and apply to restore the original timing. Hyprland reloads the configuration automatically.") }
 }

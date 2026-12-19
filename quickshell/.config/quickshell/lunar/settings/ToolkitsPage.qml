@@ -15,6 +15,7 @@ ColumnLayout {
     readonly property var cursors: catalog.cursors
     readonly property string family: options.font ?? "Sans Serif"
     readonly property string cursor: options.cursor || cursors[0] || ""
+    readonly property bool managingCursor: options.cursorEnabled === true || !!options.hyprcursor
     spacing: 12
     enabled: Preferences.writable
 
@@ -92,7 +93,7 @@ ColumnLayout {
         Choice {
             Accessible.name: I18n.t("Cursor theme")
             model: page.cursors
-            enabled: page.cursors.length > 0
+            enabled: page.options.cursorEnabled === true && page.cursors.length > 0
             currentIndex: page.cursors.indexOf(page.cursor)
             displayText: page.cursor || I18n.t("No cursor themes found")
             onActivated: index => page.update("cursor", page.cursors[index])
@@ -106,12 +107,21 @@ ColumnLayout {
             onActivated: index => page.update("hyprcursor", page.catalog.hyprcursors[index - 1] ?? "")
         }
         ValueSlider {
+            enabled: page.managingCursor
             label: I18n.t("Cursor size")
             minimum: 16
             maximum: 64
             value: page.options.cursorSize ?? 24
             unit: " px"
             onEdited: next => page.update("cursorSize", next)
+        }
+        Hint {
+            text: I18n.t("Hyprcursor takes priority in Hyprland. Some apps need a restart. Disable both themes and apply to restore the previous cursor.")
+        }
+        Hint {
+            visible: page.managingCursor && !!page.catalog.cursorOverrides?.length
+            color: Theme.warning
+            text: I18n.t("hardware.lua may override your cursor at login: %1").arg((page.catalog.cursorOverrides ?? []).join(", "))
         }
     }
     GridLayout {

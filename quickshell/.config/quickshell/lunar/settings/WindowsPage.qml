@@ -61,7 +61,7 @@ ColumnLayout {
         }
         Text {
             Layout.fillWidth: true
-            text: I18n.t("After applying, reload Hyprland with hyprctl reload. Turn off to restore the base configuration.")
+            text: I18n.t("Apply reloads the Hyprland configuration automatically. Turn off management and apply to restore the defaults.")
             color: Theme.secondary
             font.family: "monospace"
             font.pixelSize: 12

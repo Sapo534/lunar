@@ -18,7 +18,7 @@ Window {
         { title: "Windows", icon: "windows", hint: "Preview window geometry and opacity. Borders follow the Lunar palette." },
         { title: "Applications", icon: "settings", hint: "Sync the saved palette with selected apps. Turn off and apply to remove a palette." },
         { title: "Wallpapers", icon: "wallpaper", hint: "Choose an image and scaling for each display." },
-        { title: "Desktop styles", icon: "styles", hint: "Choose fonts, icons and cursors. Start a new Hyprland session after applying." },
+        { title: "Desktop styles", icon: "styles", hint: "Hyprland updates the cursor on Apply. Start a new session for fonts, icons and app styles." },
         { title: "Animations", icon: "curve", hint: "Preview the timing and easing of Hyprland animations." },
         { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." },
         { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." },
@@ -186,7 +186,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.5"
+                    text: "Lunar Settings  /  0.5.1"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11
@@ -328,11 +328,13 @@ Window {
                         : Preferences.error ? I18n.t(Preferences.error)
                         : Preferences.conflict ? I18n.t("Settings changed elsewhere. Cancel to reload.")
                         : Preferences.pending ? I18n.t("Saving…")
+                        : Preferences.warning ? I18n.t(Preferences.warning)
                         : Preferences.previewing ? I18n.t(window.previewConnected ? "Live preview" : "Local preview")
                         : Preferences.draft ? I18n.t("Unsaved changes")
                         : I18n.t("No unsaved changes")
                     color: window.displayPage ? Theme.secondary
                          : Preferences.error || Preferences.conflict ? Theme.error
+                         : Preferences.warning ? Theme.warning
                          : Preferences.draft ? Theme.accent : Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 12

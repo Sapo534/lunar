@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.5
+## Running v0.5.1
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -42,20 +42,31 @@ colors. **Reset window settings** stages the shipped geometry and effects with
 management still enabled. Turn management off and apply to remove all overrides.
 Personal `hardware.lua` overrides still load last.
 
+Since v0.5.1, a successful save that changes or removes `appearance.lua` or
+`animations.lua` requests one `hyprctl reload config-only`. This includes
+quick theme changes that update managed border colors. The command skips
+monitor reloads. Display trials still require confirmation. No migration or
+new dependency is required.
+
+Outside a Hyprland session the files take effect at the next login. If `hyprctl`
+is missing, times out after two seconds or fails to acknowledge the reload,
+Lunar keeps the saved files and shows a warning. Run `hyprctl reload config-only`
+to retry. Check `hyprctl configerrors` if a setting still has no effect.
+
 In **Applications**, enable each client separately. Apply and quick theme changes
 in Control Center update the selected files. Draft previews never write native
 files or reload clients. The paths below are relative to `$XDG_CONFIG_HOME`.
 
 | Integration | Owned file | Activation |
 | --- | --- | --- |
-| Hyprland | `lunar/appearance.lua` | Lunar `hypr` package, Lua-capable Hyprland and `hyprctl reload` |
+| Hyprland | `lunar/appearance.lua` | Lunar `hypr` package and Lua-capable Hyprland; automatic reload on save |
 | Displays | `lunar/displays.lua` | Immediate trial via `hyprctl eval`; Lunar `hypr` package for persistence |
 | Kitty | `kitty/lunar-colors.conf` | Lunar `kitty` package; open a new terminal or reload its config |
 | Wofi | `lunar/wofi.css` | Next Super+R or Super+Space via Lunar `hypr` bindings; direct `wofi` keeps its default stylesheet |
 | Dunst | `dunst/dunstrc.d/90-lunar.conf` | User `dunst/dunstrc` and `dunstctl reload` or restart |
 | Wallpapers | `lunar/hyprpaper.conf` | Lunar `hypr` autostart; Apply updates a running Hyprpaper via IPC |
-| Animations | `lunar/animations.lua` | Lunar `hypr` package and `hyprctl reload` |
-| Desktop environment | `lunar/toolkits.lua` | Lunar `hypr` package, next session |
+| Animations | `lunar/animations.lua` | Lunar `hypr` package; automatic reload on save |
+| Desktop environment | `lunar/toolkits.lua` | Cursor via `hyprctl setcursor` on Apply; Lunar `hypr` package for the next session |
 | GTK 3/4 | `lunar/gtk/gtk-{3,4}.0/settings.ini`, `gtk-{3,4}.0/gtk.css` | Next session; GTK reads the palette on application startup |
 | Qt 6 | `qt6ct/qt6ct.conf`, `lunar/qt-colors.conf` | Next session with the qt6ct platform theme |
 
@@ -84,7 +95,7 @@ layout. Without a running shell the editor can still save the arrangement.
 
 - **Windows → Manage window behavior** independently controls Dwindle or
   Master tiling and pointer focus. Turning it off removes those overrides.
-  Apply and run `hyprctl reload`. Appearance settings share `appearance.lua`
+  Apply to reload the configuration. Appearance settings share `appearance.lua`
   and remain active until disabled separately.
 - **Applications → Style Dunst notifications** controls corner, width, radius
   and border. The local sample uses the bundled normal urgency colors unless
@@ -184,7 +195,21 @@ retain personal files. Xcursor uses `XCURSOR_THEME` and `XCURSOR_SIZE`.
 Choosing a Hyprcursor theme sets `HYPRCURSOR_THEME` and `HYPRCURSOR_SIZE`;
 choose **System default** to remove that override. Both use the cursor size
 slider. **Reset desktop styles** clears the selections and disables integration.
-Start a new session after applying or resetting them.
+Start a new session for toolkit environment changes.
+
+On Apply, Lunar sends a changed cursor theme or size to Hyprland with
+`hyprctl setcursor`. Hyprcursor takes priority over an enabled Xcursor theme.
+Selecting **System default** for Hyprcursor returns to the selected Xcursor
+if enabled. Disable both and apply to restore the previous cursor. Some
+applications draw their own cursors and need a restart or a new session.
+If the command fails, Lunar keeps the files and shows a warning. A successful
+response does not guarantee that Hyprland found the theme.
+
+The page checks `lunar/hardware.lua` for direct `hl.env` calls setting cursor
+variables on entry and **Refresh**. These rules load last and may override
+Lunar at login. The check looks for literal variable names at the start of a
+statement; it does not evaluate Lua, conditions or computed names. Review
+personal rules before removing any conflicting assignments.
 
 ### Animations
 
@@ -192,8 +217,8 @@ Choose windows, workspaces, layers, fades or borders. Each override applies to
 the group's corresponding Hyprland leaves. Adjust the duration, drag the two
 Bézier handles, use the four coordinate sliders or choose a curve preset.
 Editing activates an override. **Replay** animates a sample locally.
-Turning off the group restores its original timings and curves after Apply
-and `hyprctl reload`. No other groups change.
+Turning off the group and applying restores its original timings and curves.
+No other groups change.
 
 ## Boundaries and data flow
 
@@ -250,6 +275,13 @@ desktop entry / lunar-settings / Control Center
   `fontSize` (8–24 pt), `icons`, `cursor`, `hyprcursor` and `cursorSize`
   (16–64 px). `scripts/discover.py` lists local resources on demand;
   `scripts/personalization.py` validates options and renders owned files.
+- Since v0.5.1, the writer saves `cursorRestore` (`theme`, `size`) on first
+  activation and removes it when both cursor overrides are disabled. The
+  source is the editor's inherited Hyprcursor or Xcursor environment. Changes
+  made only through earlier `hyprctl setcursor` calls cannot be queried.
+  Older installations without a snapshot use the environment on the next
+  cursor change, skipping previously managed themes. The fallback is `default`
+  with the inherited size or 24 px. No manual migration is required.
 - Palette roles: `background`, `surface`, `control`, `border`, `text`, `muted`,
   `accent`, `success`, `warning`, `error`. Use `#RRGGBB`; derive contrast,
   hover and secondary colors. Defaults belong in `Theme.qml`.
@@ -285,7 +317,7 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.5. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.5.1. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Portable appearance profiles (v0.6)
@@ -331,8 +363,8 @@ input validation, offline images, personal files and reset. `tests/test_displays
 checks discovery, validation, hotplug, rollback and persistence. The drag tests
 use Qt 6 `qmltestrunner` offscreen. Two panel rows with different widths and
 player visibility check ordering, cancellation, saving and editor exit. The
-editor test uses a mock `hyprctl` to
-exercise confirmation and crash recovery. Tests requiring Quickshell,
+editor tests use a mock `hyprctl` to exercise automatic reload, cursor changes
+and reset, IPC failure, display confirmation and crash recovery. Tests requiring Quickshell,
 Hyprland or Qt Quick Test skip when the corresponding executable is missing.
 
 ## Acceptance checks for the foundation
