@@ -7,7 +7,7 @@
 #   vpn-bypass reload                       пересобрать правила (заново резолвит домены)
 set -uo pipefail
 CFG="$HOME/.config/vpn-bypass"
-mkdir -p "$CFG"
+mkdir -p "$CFG" || exit 1
 
 reload() {
     if systemctl is-active -q vpn-bypass.service; then
@@ -93,13 +93,16 @@ edit_list() {
 
 cmd_list() {
     local line value
+    [[ -x $CFG ]] || return 1
     for pair in "ips:ip" "domains:domain" "apps:app"; do
         local file="${pair%%:*}" kind="${pair##*:}"
-        [[ -f $CFG/$file.txt ]] || continue
-        while IFS= read -r line || [[ -n $line ]]; do
+        [[ -e $CFG/$file.txt || -L $CFG/$file.txt ]] || continue
+        [[ -f $CFG/$file.txt ]] || return 1
+        # With pipefail, a read error is distinct from a successful empty list.
+        cat -- "$CFG/$file.txt" | while IFS= read -r line || [[ -n $line ]]; do
             strip_comment "$line"
-            [[ -n $value ]] && printf '%s\t%s\n' "$kind" "$value"
-        done < "$CFG/$file.txt"
+            [[ -z $value ]] || printf '%s\t%s\n' "$kind" "$value" || return 1
+        done || return 1
     done
     return 0
 }

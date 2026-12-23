@@ -171,6 +171,11 @@ ColumnLayout {
         backend: vpn
         onConfirmRemoval: (question, args) => page.ask(question, args)
     }
+    Hint {
+        visible: vpn.manageBypass && vpn.bypassState === "failed"
+        text: I18n.t("Could not read saved bypass rules.")
+        color: Theme.error
+    }
     VpnBypass {
         visible: page.section === "bypass"
         Layout.fillWidth: true
@@ -370,19 +375,25 @@ ColumnLayout {
         Hint { text: I18n.t("Service state") + " · " + vpn.status }
         Hint { text: I18n.t("Xray version") + " · " + (vpn.diagnostic.xrayVersion || "—") }
         Hint {
-            text: I18n.t("Configured tunnel") + " · " + (vpn.tun || "—")
-                + (vpn.tun ? " · " + I18n.t(vpn.diagnostic.tunPresent ? "Interface present" : "Interface absent") : "")
+            text: {
+                const data = vpn.diagnostic
+                const title = I18n.t("Configured tunnel") + " · "
+                if (data.tun === undefined)
+                    return title + (vpn.tun ? vpn.tun + " · " : "") + I18n.t("Status unavailable")
+                if (!data.tun) return title + "—"
+                return title + data.tun + " · " + I18n.t(data.tunPresent ? "Interface present" : "Interface absent")
+            }
         }
         Hint { text: I18n.t("Last tunnel check") + " · " + vpn.lastCheckLabel }
-        Hint { text: I18n.t("Servers: %1").arg(vpn.count) }
+        Hint { text: I18n.t("Servers: %1").arg(vpn.ready ? vpn.count : "—") }
         Hint {
             Layout.topMargin: 12
-            text: I18n.t("Saved bypass rules") + " · " + (vpn.entries.length + vpn.apps.length)
+            text: I18n.t("Saved bypass rules") + " · " + (vpn.bypassState === "ready" ? vpn.entries.length + vpn.apps.length : "—")
             font.bold: true
             color: Theme.text
         }
         Hint {
-            visible: !vpn.entries.length && !vpn.apps.length
+            visible: vpn.bypassState === "ready" && !vpn.entries.length && !vpn.apps.length
             text: I18n.t("No saved bypass rules")
             color: Theme.muted
         }

@@ -690,6 +690,61 @@ ShellRoot {
     assert "Error:" not in chart.log.read_text()
 
 
+def test_vpn_diagnostics_read_failures(desktop: Desktop) -> None:
+    """Keep independent diagnostic results usable when another command fails."""
+    home = desktop.config.parent
+    bin_dir = home / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    desktop.env.update(PATH=f"{bin_dir}:{desktop.env['PATH']}", LUNAR_SETTINGS_VPN="diagnostics")
+    shutil.copy(ROOT / "vpn/.local/bin/vpn-bypass", bin_dir)
+    for name, body in {
+        "systemctl": "echo inactive",
+        "xray-servers": """case "$1" in
+    list) if test -f "$HOME/locked"; then echo 'keyring locked' >&2; exit 1; fi
+          echo '{"profiles":[],"tun":"test0"}' ;;
+    lock) echo off ;;
+    diagnostics) cat "$HOME/diagnostics" ;;
+    *) exit 1 ;;
+esac""",
+    }.items():
+        command = bin_dir / name
+        command.write_text("#!/bin/sh\n" + body + "\n")
+        command.chmod(0o700)
+
+    rules = home / ".config/vpn-bypass"
+    rules.mkdir(parents=True)
+    (rules / "ips.txt").write_text("192.0.2.1\n# comment\n")
+    (rules / "domains.txt").mkdir()  # Fail after emitting the first rule.
+    diagnostics = home / "diagnostics"
+    with desktop.run() as editor:
+        editor.expect(vpnSection="diagnostics", vpnReady=True, vpnBypassState="failed", vpnRules=0)
+        assert editor.call("hasText", "Configured tunnel · test0 · Status unavailable") == "true"
+        assert editor.call("hasText", "Could not read saved bypass rules.") == "true"
+        assert editor.call("hasText", "No saved bypass rules") == "false"
+        assert editor.call("hasText", "Saved bypass rules · 0") == "false"
+
+        (rules / "domains.txt").rmdir()
+        (home / "locked").touch()
+        diagnostics.write_text('{"tun":"test1","tunPresent":true}')
+        editor.click("Refresh")
+        editor.expect(vpnReady=False, vpnTunPresent=True, vpnBypassState="ready", vpnRules=1)
+        assert editor.call("hasText", "Configured tunnel · test1 · Interface present") == "true"
+        assert editor.call("hasText", "Could not read saved bypass rules.") == "false"
+
+        (rules / "ips.txt").unlink()
+        (home / "locked").unlink()
+        diagnostics.write_text('{"tun":"test0","tunPresent":false}')
+        editor.click("Refresh")
+        editor.expect(vpnReady=True, vpnTunPresent=False, vpnBypassState="ready", vpnRules=0)
+        assert editor.call("hasText", "Configured tunnel · test0 · Interface absent") == "true"
+        assert editor.call("hasText", "No saved bypass rules") == "true"
+
+        diagnostics.write_text('{"tun":"test0"}')
+        editor.click("Refresh")
+        editor.expect(vpnTunPresent=None)
+        assert editor.call("hasText", "Configured tunnel · test0 · Status unavailable") == "true"
+
+
 def test_vpn_controls_offscreen(desktop: Desktop) -> None:
     """Run the compact client and the real settings editor with private commands."""
     home = desktop.config.parent

@@ -416,6 +416,7 @@ const strings = {
     "Could not check the tunnel.": "Не удалось выполнить проверку туннеля.",
     "Saved bypass rules": "Сохранённые правила обхода",
     "No saved bypass rules": "Сохранённых правил обхода нет",
+    "Could not read saved bypass rules.": "Не удалось прочитать сохранённые правила обхода.",
     "This list does not verify which rules are in effect. Apps bypass the VPN only when launched with novpn.": "Здесь не проверяется, какие правила действуют. Приложения обходят VPN только при запуске через novpn.",
     "Application": "Приложение",
     "Remove this bypass rule?": "Удалить исключение?",

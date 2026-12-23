@@ -29,6 +29,7 @@ Scope {
     property bool failed: false
     property var entries: []
     property var apps: []
+    property string bypassState: "pending"
     property var lastCheck: null
     property var diagnostic: ({})
     readonly property bool busy: action.running
@@ -234,23 +235,30 @@ Scope {
     Process {
         id: bypass
         command: [vpn.bin + "vpn-bypass", "list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const entries = [], apps = []
-                for (const line of text.split("\n")) {
-                    const tab = line.indexOf("\t")
-                    const kind = line.slice(0, tab)
-                    const value = line.slice(tab + 1).trim()
-                    if (tab < 1 || !value) continue
-                    if (kind === "app") {
-                        const sep = value.indexOf("|")
-                        if (sep > 0 && value.slice(sep + 1).trim())
-                            apps.push({entry: value, label: value.slice(0, sep).trim(), cmd: value.slice(sep + 1).trim()})
-                    } else entries.push({kind, value})
-                }
-                vpn.entries = entries
-                vpn.apps = apps
+        stdout: StdioCollector { id: bypassOut }
+        stderr: StdioCollector {}
+        onExited: (code, status) => {
+            if (code || status) {
+                vpn.bypassState = "failed"
+                vpn.entries = []
+                vpn.apps = []
+                return
             }
+            const entries = [], apps = []
+            for (const line of bypassOut.text.split("\n")) {
+                const tab = line.indexOf("\t")
+                const kind = line.slice(0, tab)
+                const value = line.slice(tab + 1).trim()
+                if (tab < 1 || !value) continue
+                if (kind === "app") {
+                    const sep = value.indexOf("|")
+                    if (sep > 0 && value.slice(sep + 1).trim())
+                        apps.push({entry: value, label: value.slice(0, sep).trim(), cmd: value.slice(sep + 1).trim()})
+                } else entries.push({kind, value})
+            }
+            vpn.entries = entries
+            vpn.apps = apps
+            vpn.bypassState = "ready"
         }
     }
     Process {
@@ -265,7 +273,7 @@ Scope {
             }
             try {
                 const data = JSON.parse(diagOut.text)
-                vpn.diagnostic = data && typeof data === "object" ? data : {}
+                vpn.diagnostic = typeof data?.tun === "string" && typeof data.tunPresent === "boolean" ? data : {}
             } catch (error) {
                 vpn.diagnostic = {}
             }
