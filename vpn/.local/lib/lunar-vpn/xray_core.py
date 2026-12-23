@@ -1313,7 +1313,7 @@ def get_hwid(url: str) -> str:
 
 def fetch_subscription(url: str, timeout: int = 30) -> bytes:
     headers = {
-        "User-Agent": "Lunar-VPN/0.5.3",
+        "User-Agent": "Lunar-VPN/0.5.4",
         "x-hwid": get_hwid(url),
         "x-device-os": "Linux",
         "x-device-model": "Linux Desktop",

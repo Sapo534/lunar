@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.5.3
+## Running v0.5.4
 
 [Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
 Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
@@ -29,7 +29,7 @@ an application fills the command field for review. Saving and running it are
 separate actions. See [VPN controls and storage](lunar-vpn.md#quick-controls-and-settings).
 
 The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-controls)
-are proposals for later versions. In 0.5.3, switching servers and checking
+are proposals for later versions. In 0.5.4, switching servers and checking
 the tunnel require a user action.
 
 **Statistics** shows the current session from the panel's shared TUN sampler.
@@ -40,8 +40,9 @@ appearance settings and can be cleared or disabled in Statistics.
 
 **Diagnostics** shows the last HTTPS check completed in this editor.
 If a check cannot start, the previous result stays visible. Expand **Details**
-to read the error. The bypass list shows saved entries; it does not verify
-which rules are in effect.
+to read the error. Tunnel diagnostics work with locked profiles. An unavailable
+interface status or an unreadable bypass list can be retried with **Refresh**.
+The bypass list shows saved entries; it does not verify which rules are in effect.
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -345,7 +346,7 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.5.3. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Portable appearance profiles (v0.6)

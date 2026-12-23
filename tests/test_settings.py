@@ -858,6 +858,14 @@ elif name == 'xray-servers':
     elif args[0] == 'rename':
         assert args == ['rename', 'sub-test']
         (home / 'renamed').write_text(sys.stdin.readline().strip())
+    elif args[0] == 'refresh-all':
+        import runpy
+        import xray_core as core
+        core.refresh_all = lambda interval: [
+            {'profile': 'sub-ok', 'ok': True},
+            {'profile': 'sub-test', 'ok': False, 'error': 'Synthetic HTTP 503'},
+        ]
+        runpy.run_path(str(home / 'xray-servers'), run_name='__main__')
     elif args[0] == 'diagnostics':
         print(json.dumps({'xrayVersion': 'Xray 25.1.0 test', 'tun': 'test0', 'tunPresent': True}))
     else:
@@ -865,6 +873,7 @@ elif name == 'xray-servers':
 """)
         command.chmod(0o700)
     shutil.copy(ROOT / "vpn/.local/lib/lunar-vpn/xray_core.py", bin_dir)
+    shutil.copy(ROOT / "vpn/.local/bin/xray-servers", home)
     profiles = desktop.app / "settings/VpnProfiles.qml"
     profiles.write_text(profiles.read_text().replace(
         "id: link", 'id: link\n            onVisibleChanged: if (visible) text = "https://test.invalid/sample"'
@@ -961,6 +970,11 @@ ShellRoot {
         assert [row["kind"] for row in rows] == ["header", "group", "node"]
         assert rows[1]["count"] == 2 and rows[1]["collapsed"]
         assert rows[1]["nodeId"] == "n-111111111111"
+        assert instance.call("press", "Refresh subscriptions") == "true"
+        instance.expect(notice="SUBSCRIPTIONS · using cached list", detail="sub-test: Synthetic HTTP 503",
+                        busy=False, rows=rows)
+        assert instance.call("press", "Details") == "true"
+        assert instance.call("press", "Hide details") == "true"
         instance.call("connect", "1")
         instance.expect(notice="Tunnel check passed", busy=False, health="passed", detail="")
         assert (home / "applied").read_text().splitlines()[-1] == \

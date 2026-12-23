@@ -114,7 +114,8 @@ Scope {
         run([bin + "vpn-bypass"].concat(args), "Bypass rules updated", "", callback)
     }
     function refreshSubscriptions(profile = "") {
-        command(profile ? ["refresh", profile] : ["refresh-all"], "SUBSCRIPTIONS UPDATED")
+        // Quiet mode sends batch failures to stderr for the shared Details view.
+        command(profile ? ["refresh", profile] : ["refresh-all", "--quiet"], "SUBSCRIPTIONS UPDATED")
     }
     function describe(node) {
         if (!node) return ""

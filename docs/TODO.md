@@ -111,6 +111,14 @@ verification and remaining manual checks.
 - [x] Design the [optional panel widget, quick actions and notifications](lunar-vpn.md#panel-widget-and-quick-actions).
 - [x] Design [opt-in checks, reconnection and failover](lunar-vpn.md#automatic-checks-and-recovery).
 
+## v0.5.4 — VPN diagnostics and refresh errors
+
+- [x] Read the TUN name and presence together, independently of profile access.
+      Distinguish unavailable diagnostics from an absent interface.
+- [x] Report failed bypass reads and discard partial output. Show an empty
+      list only after a successful read.
+- [x] Show batch subscription refresh failures in Control Center → VPN → Details.
+
 ### VPN follow-up
 
 - [ ] Verify the 0.5.3 layout, graph, check cancellation, error details and

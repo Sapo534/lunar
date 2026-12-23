@@ -1,4 +1,4 @@
-# Lunar VPN 0.5.3
+# Lunar VPN 0.5.4
 
 Lunar VPN manages a system Xray service from **Control Center → VPN**.
 The selected server and firewall affect the host. Use a local session for
@@ -40,9 +40,10 @@ to count traffic, so reopening the page shows the current session.
 
 CLI failures, including failed tunnel checks, show a localized summary.
 **Details** expands a sanitized, length-limited copy of the command's
-error output when present. Details are
-plain text and are not translated or persisted. The **Check all** command and
-its temporary probe processes stop on cancellation.
+error output when present. After **Refresh subscriptions**, expand **Details**
+to see which profile IDs failed and why. Their cached servers remain available.
+Details are plain text and are not translated or persisted. The **Check all**
+command and its temporary probe processes stop on cancellation.
 
 Open `lunar-settings vpn [section]`. Each action takes effect independently of
 the editor's appearance draft. The sections are:
@@ -81,7 +82,12 @@ the editor's appearance draft. The sections are:
 - `diagnostics`: view the service state, installed Xray version, configured TUN
   name and whether its interface exists, the last explicit tunnel check time
   and result in this client, the server count, and saved bypass rules.
-  The list comes from `vpn-bypass list`. It does not verify installed
+  The TUN name and presence come from `xray-servers diagnostics` even if
+  profiles are locked. **Status unavailable** means the interface check
+  could not be completed. **Interface absent** requires a successful check.
+  If `vpn-bypass list` fails, Bypass and Diagnostics show a read error and
+  hide partial results. Check file permissions under `~/.config/vpn-bypass`
+  and click **Refresh** in Diagnostics. The list does not verify installed
   firewall rules or running applications. The kill switch blocks bypass
   traffic even when entries are saved. Click **Check tunnel** to run
   `xray-servers probe` and check HTTPS through the active TUN without changing
@@ -131,6 +137,11 @@ action interrupts the session. CLI equivalents are `xray-servers traffic on`,
 `traffic reset` and `traffic off`, without confirmation.
 
 ## Install or upgrade
+
+From **0.5.3**, save any open drafts and update the checkout. The patch changes
+existing files in `quickshell` and `vpn`. With those packages already linked,
+no relink, migration, new dependency, system helper update or service restart
+is required. No settings are reset.
 
 From **0.5.2** (`07b0cf5`), relink the `quickshell` and `vpn` packages
 as in step 2 to include all new QML files. No system helper update, new
@@ -261,7 +272,7 @@ still writes a plaintext cache when explicitly invoked.
 ## Design for future VPN controls
 
 The 0.5.3 design work covers the following proposals. Implementation is
-deferred. Version 0.5.3 has no dedicated panel widget, VPN notifications,
+deferred. Version 0.5.4 has no dedicated panel widget, VPN notifications,
 background HTTPS checks or automatic server changes.
 
 ### Panel widget and quick actions
