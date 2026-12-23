@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import socket
@@ -21,9 +22,9 @@ import tempfile
 import time
 import uuid
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
@@ -47,16 +48,18 @@ SUBSCRIPTION_LIMIT = int(os.environ.get("LUNAR_VPN_MAX_SUB", 16 * 1024 * 1024))
 DEFAULT_PROBE = "https://cp.cloudflare.com/generate_204"
 XRAY_MARK = 0x4C550001  # Reserved for the proxy socket in lunar-vpn-lock.nft.
 LOCK_HELPER = "/usr/local/bin/lunar-vpn-lock"
+NET_DIR = Path("/sys/class/net")
+TRAFFIC_FILE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "lunar-vpn/traffic.json"
 
 
 # ---------------------------------------------------------------- file helpers
 
 
 @contextmanager
-def locked():
-    """Serialize read-modify-write access to servers.json."""
-    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOCK_FILE, "a+") as handle:
+def locked(path: Path = LOCK_FILE) -> Iterator[None]:
+    """Serialize writers without blocking traffic sampling on profile operations."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+") as handle:
         os.fchmod(handle.fileno(), 0o600)
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
@@ -905,30 +908,24 @@ def validate_config(config: dict, xray_bin: str = "xray") -> None:
         raise RuntimeError("Xray config test failed")
 
 
-def current_proxy_id() -> str | None:
-    if not CONFIG.is_file():
-        return None
+def _current_config() -> dict:
     try:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
+    except (OSError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
+def current_proxy_id(config: dict | None = None) -> str | None:
+    if config is None:
+        config = _current_config()
     for outbound in config.get("outbounds") or []:
         if isinstance(outbound, dict) and outbound.get("tag") == "proxy":
             stream = outbound.get("streamSettings") or {}
             if stream.get("sockopt") == {"mark": XRAY_MARK}:
-                del stream["sockopt"]
+                outbound = {**outbound, "streamSettings": {k: v for k, v in stream.items() if k != "sockopt"}}
             return outbound_id(outbound)
     return None
-
-
-def current_config_id() -> str | None:
-    if not CONFIG.is_file():
-        return None
-    try:
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return config_id(config)
 
 
 def _systemctl(verb: str, unit: str) -> None:
@@ -1000,22 +997,226 @@ def _service_active() -> bool:
     return result.stdout.strip() == "active"
 
 
+def _tun_name(config: dict) -> str:
+    for inbound in config.get("inbounds") or []:
+        if isinstance(inbound, dict) and inbound.get("protocol") == "tun":
+            settings = inbound.get("settings")
+            name = settings.get("name") if isinstance(settings, dict) else None
+            if isinstance(name, str) and re.fullmatch(r"[\w.-]{1,15}", name) and name not in (".", ".."):
+                return name
+            break
+    return ""
+
+
+class TunnelOperationError(RuntimeError):
+    """Keep the HTTPS outcome separate from the operation or rollback error."""
+
+    def __init__(self, message: str, check: str | None) -> None:
+        super().__init__(message)
+        self.check = check
+
+
 def _check_tunnel(config: dict) -> None:
     """Bind the HTTPS check to the TUN device. Never fall back to a direct request."""
-    name = next((i["settings"].get("name") for i in config["inbounds"] if i.get("protocol") == "tun"), None)
-    if not name or not re.fullmatch(r"[\w.-]{1,15}", name):
+    name = _tun_name(config)
+    if not name:
         raise RuntimeError("The Xray template needs a named TUN interface")
     for attempt in range(3):
-        result = subprocess.run(
-            ["curl", "-q", "--noproxy", "*", "-4", "--interface", f"if!{name}", "--max-time", "4",
-             "--silent", "--fail", "--output", "/dev/null", "https://1.1.1.1/"],
-            capture_output=True, timeout=6,
-        )
+        try:
+            result = subprocess.run(
+                ["curl", "-q", "--noproxy", "*", "-4", "--interface", f"if!{name}", "--max-time", "4",
+                 "--silent", "--fail", "--output", "/dev/null", "https://1.1.1.1/"],
+                capture_output=True, timeout=6,
+            )
+        except subprocess.TimeoutExpired:
+            raise TunnelOperationError("Tunnel HTTPS check timed out", "failed") from None
         if result.returncode == 0 and _service_active():
             return
         if attempt < 2:
             time.sleep(0.5)
-    raise RuntimeError("Tunnel HTTPS check failed")
+    raise TunnelOperationError("Tunnel HTTPS check failed", "failed")
+
+
+def probe_tunnel() -> None:
+    """Check the current tunnel on explicit request, without restarting Xray."""
+    with locked():
+        if not _service_active():
+            raise RuntimeError("Start Xray before checking the tunnel")
+        _check_tunnel(json.loads(CONFIG.read_bytes()))
+
+
+def _xray_version() -> str:
+    xray_bin = shutil.which("xray")
+    if not xray_bin:
+        return ""
+    try:
+        result = subprocess.run(
+            [xray_bin, "version"], capture_output=True, text=True, timeout=3
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if result.returncode:
+        return ""
+    output = result.stdout or result.stderr
+    line = next((item.strip() for item in output.splitlines() if item.strip()), "")
+    return re.sub(r"[\x00-\x1f\x7f]", "", line)[:160]
+
+
+def diagnostics() -> dict:
+    """Read only non-secret runtime facts for the diagnostics section."""
+    config = _current_config()
+    tun = _tun_name(config)
+    return {
+        "xrayVersion": _xray_version(),
+        "tun": tun,
+        "tunPresent": bool(tun and (NET_DIR / tun).is_dir()),
+    }
+
+
+# -------------------------------------------------------------- TUN accounting
+
+
+def _revision(path: Path) -> tuple[int, int] | None:
+    try:
+        info = path.stat()
+        return info.st_ino, info.st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def traffic_history(action: str) -> None:
+    """The presence of the private daily totals file opts in to persistence."""
+    with locked(TRAFFIC_FILE.with_suffix(".lock")):
+        if action == "off":
+            TRAFFIC_FILE.unlink(missing_ok=True)
+        elif (action == "on" and not TRAFFIC_FILE.exists()) or (action == "reset" and TRAFFIC_FILE.exists()):
+            _write_json(TRAFFIC_FILE, {"days": {}})
+
+
+class _Traffic:
+    """One sampler per desktop user, independent of panels and editor windows."""
+
+    def __init__(self) -> None:
+        self.config: tuple[int, int] | None = None
+        self.interface: Path | None = None
+        self.previous: tuple[int, int, int, float] | None = None
+        self.next_check = 0.0
+        self.session: dict = {}
+        self.history: tuple[int, int] | None = None
+        self.pending: dict[str, dict[str, int]] = {}
+        self.next_save = 0.0
+        self.save_error = False
+
+    def counters(self) -> tuple[int, int, int] | None:
+        revision = _revision(CONFIG)
+        if revision != self.config:
+            self.config = revision
+            self.previous = None
+            name = _tun_name(_current_config()) if revision else ""
+            self.interface = NET_DIR / name if name else None
+        device = self.interface
+        if not device or not (device / "tun_flags").is_file():
+            return None
+        index = int((device / "ifindex").read_text())
+        if not self.previous or self.previous[0] != index or time.monotonic() >= self.next_check:
+            if not _service_active():
+                return None
+            self.next_check = time.monotonic() + 15
+        rx = int((device / "statistics/rx_bytes").read_text())
+        tx = int((device / "statistics/tx_bytes").read_text())
+        if int((device / "ifindex").read_text()) != index:
+            return None
+        return index, rx, tx
+
+    def sample(self, counters: tuple[int, int, int] | None, now: float, today: date) -> None:
+        old = self.previous
+        self.previous = (*counters, now) if counters else None
+        if not counters:
+            self.session = {}
+            return
+        index, rx, tx = counters
+        if not old or index != old[0] or rx < old[1] or tx < old[2] or now <= old[3]:
+            self.session = {"down": [0], "up": [0], "rx": 0, "tx": 0, "ms": 0,
+                            "peakDown": 0, "peakUp": 0}
+            return
+        elapsed = now - old[3]
+        delta = {"rx": rx - old[1], "tx": tx - old[2], "ms": round(elapsed * 1000)}
+        for key, amount in delta.items():
+            self.session[key] += amount
+        for field, peak, key in (("down", "peakDown", "rx"), ("up", "peakUp", "tx")):
+            rate = round(delta[key] / elapsed)
+            self.session[field] = (self.session[field] + [rate])[-61:]
+            self.session[peak] = max(self.session[peak], rate)
+        if self.history:
+            day = self.pending.setdefault(today.isoformat(), {"rx": 0, "tx": 0, "ms": 0})
+            for key, amount in delta.items():
+                day[key] += amount
+
+    def save(self, now: float, today: date, force: bool = False) -> None:
+        """Batch disk writes. Never replay a batch across a reset or opt-out."""
+        try:
+            revision = _revision(TRAFFIC_FILE)
+            if self.history != revision:
+                self.history = revision
+                self.pending.clear()
+                self.save_error = False
+                self.next_save = now
+            if not revision or (not force and now < self.next_save):
+                return
+            self.next_save = now + 15
+            with locked(TRAFFIC_FILE.with_suffix(".lock")):
+                if revision != _revision(TRAFFIC_FILE):
+                    return
+                stored = json.loads(TRAFFIC_FILE.read_bytes())["days"]
+                if not isinstance(stored, dict):
+                    raise ValueError("Invalid daily totals")
+                cutoff = (today - timedelta(days=29)).isoformat()
+                days = {k: v for k, v in stored.items() if cutoff <= k <= today.isoformat()}
+                for key, delta in self.pending.items():
+                    if cutoff <= key <= today.isoformat():
+                        day = days.setdefault(key, {"rx": 0, "tx": 0, "ms": 0})
+                        for field, amount in delta.items():
+                            day[field] += amount
+                if self.pending or len(days) != len(stored):
+                    _write_json(TRAFFIC_FILE, {"days": days})
+                    self.history = _revision(TRAFFIC_FILE)
+                self.pending.clear()
+                self.save_error = False
+        except (OSError, ValueError, TypeError, KeyError):
+            self.save_error = True
+
+
+def watch_traffic() -> None:
+    """Publish a private, volatile graph until the shell closes its stdin pipe."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        raise RuntimeError("Missing XDG_RUNTIME_DIR")
+    snapshot = Path(runtime) / "lunar-vpn-traffic.json"
+    with snapshot.with_suffix(".lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        meter = _Traffic()
+        snapshot.unlink(missing_ok=True)
+        try:
+            while True:
+                start = time.monotonic()
+                try:
+                    counters = meter.counters()
+                except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+                    counters = None
+                now, today = time.monotonic(), date.today()
+                was_active = bool(meter.session)
+                meter.sample(counters, now, today)
+                meter.save(now, today, force=was_active and not counters)
+                if meter.session:
+                    _write_json(snapshot, {**meter.session, "time": round(time.time() * 1000),
+                                           "saveError": meter.save_error})
+                elif was_active:
+                    snapshot.unlink(missing_ok=True)
+                if select.select([0], [], [], max(0.0, start + 1 - time.monotonic()))[0]:
+                    break
+        finally:
+            snapshot.unlink(missing_ok=True)
+            meter.save(time.monotonic(), date.today(), force=True)
 
 
 @contextmanager
@@ -1029,12 +1230,16 @@ def applied_config(config: dict, restart: bool, xray_bin: str = "xray") -> Itera
     if was_active and previous is None:
         raise RuntimeError("Cannot restore the running Xray configuration")
     _write_json(CONFIG, config)
+    check = None
     try:
         if restart:
             _restart_service()
             _check_tunnel(config)
+            check = "passed"
         yield
     except Exception as exc:
+        if isinstance(exc, TunnelOperationError):
+            check = exc.check
         try:
             if previous is None:
                 CONFIG.unlink(missing_ok=True)
@@ -1049,8 +1254,8 @@ def applied_config(config: dict, restart: bool, xray_bin: str = "xray") -> Itera
             elif restart:
                 _systemctl("stop", "xray.service")
         except Exception:
-            raise RuntimeError("Xray rollback failed. Check the configuration and service.") from None
-        raise RuntimeError(f"Previous Xray configuration restored. {exc}") from None
+            raise TunnelOperationError("Xray rollback failed. Check the configuration and service.", check) from None
+        raise TunnelOperationError(f"Previous Xray configuration restored. {exc}", check) from None
 
 
 def apply_node(profile_id: str, node_id: str, restart: bool = False) -> dict:
@@ -1108,7 +1313,7 @@ def get_hwid(url: str) -> str:
 
 def fetch_subscription(url: str, timeout: int = 30) -> bytes:
     headers = {
-        "User-Agent": "Lunar-VPN/0.5.2",
+        "User-Agent": "Lunar-VPN/0.5.3",
         "x-hwid": get_hwid(url),
         "x-device-os": "Linux",
         "x-device-model": "Linux Desktop",
@@ -1231,7 +1436,27 @@ def add_link(uri: str, profile_name: str = "Manual") -> dict:
     return {"profile": profile["id"], "node": node["id"], "name": node["name"]}
 
 
+def _subscription_name(name: str) -> str:
+    name = name.strip()
+    if not name or len(name) > 80 or not name.isprintable():
+        raise ValueError("Invalid subscription name")
+    return name
+
+
+def rename_subscription(profile_id: str, name: str) -> None:
+    """Change only the local label; keep the subscription identity and cache."""
+    with locked():
+        data = _load_locked()
+        profile = _find_profile(data, profile_id)
+        if profile["kind"] != "subscription":
+            raise ValueError("Expected a subscription")
+        profile["name"] = _subscription_name(name)
+        _save_locked(data)
+
+
 def add_subscription(url: str, name: str = "") -> dict:
+    if name:
+        name = _subscription_name(name)
     url = url.strip()
     if not url.startswith("https://"):
         raise RuntimeError("Only HTTPS subscription URLs are accepted.")
@@ -1322,6 +1547,33 @@ def _fresh_enough(updated: str | None, seconds: int) -> bool:
     return (datetime.now(timezone.utc) - moment).total_seconds() < seconds
 
 
+def set_favorite(profile_id: str, node_id: str, enabled: bool) -> None:
+    """Pin one connection in its own profile, preserving provider order."""
+    with locked():
+        data = _load_locked()
+        profile, _ = _find_node(data, profile_id, node_id)
+        favorites = set(profile.get("favorites", []))
+        if enabled:
+            favorites.add(node_id)
+        else:
+            favorites.discard(node_id)
+        profile["favorites"] = sorted(favorites)
+        _save_locked(data)
+
+
+UI_DEFAULTS = {"showEndpoints": True, "groupServers": True, "showTraffic": True}
+
+
+def set_interface_option(key: str, enabled: bool) -> None:
+    """Save a single VPN display option in the private profile store."""
+    if key not in UI_DEFAULTS or type(enabled) is not bool:
+        raise ValueError("Invalid VPN display option")
+    with locked():
+        data = _load_locked()
+        data.setdefault("interface", {})[key] = enabled
+        _save_locked(data)
+
+
 def remove_profile(profile_id: str) -> dict:
     with locked():
         data = _load_locked()
@@ -1345,6 +1597,8 @@ def remove_node(profile_id: str, node_id: str) -> dict:
         profile["nodes"] = [n for n in profile["nodes"] if n["id"] != node_id]
         if before == len(profile["nodes"]):
             raise ValueError(f"Unknown node: {node_id}")
+        if node_id in profile.get("favorites", []):
+            profile["favorites"].remove(node_id)
         if not profile["nodes"] and profile["kind"] == "manual":
             data["profiles"] = [
                 item for item in data["profiles"] if item["id"] != profile_id
@@ -1363,13 +1617,18 @@ def remove_node(profile_id: str, node_id: str) -> dict:
 
 
 def public_state() -> dict:
-    state = load_state()
-
-    proxy_id = current_proxy_id()
-    runtime_id = current_config_id()
+    with locked():
+        state = _load_locked()
+        config = _current_config()
+    proxy_id = current_proxy_id(config)
+    runtime_id = config_id(config) if config else None
     known = None
+    # Prefer the selected profile when the same node is saved more than once.
+    # The runtime configuration must still match.
+    selected = (state.get("active") or {}).get("profile")
+    candidates = sorted(state["profiles"], key=lambda p: p["id"] != selected)
     if proxy_id or runtime_id:
-        for profile in state["profiles"]:
+        for profile in candidates:
             for node in profile["nodes"]:
                 if node["id"] in (proxy_id, runtime_id):
                     known = {"profile": profile["id"], "node": node["id"]}
@@ -1380,7 +1639,7 @@ def public_state() -> dict:
     # Legacy cached provider configs have a different ID from the rebuilt proxy.
     # Never label a stale recorded selection as the current server.
     if known is None and proxy_id:
-        for profile in state["profiles"]:
+        for profile in candidates:
             for node in profile["nodes"]:
                 if not node.get("config"):
                     continue
@@ -1395,6 +1654,7 @@ def public_state() -> dict:
 
     profiles = []
     for profile in state["profiles"]:
+        favorites = set(profile.get("favorites", []))
         profiles.append(
             {
                 "id": profile["id"],
@@ -1411,6 +1671,7 @@ def public_state() -> dict:
                         "transport": node["transport"],
                         "security": node["security"],
                         "kind": node.get("kind", "uri"),
+                        "favorite": node["id"] in favorites,
                     }
                     for node in profile["nodes"]
                 ],
@@ -1418,6 +1679,8 @@ def public_state() -> dict:
         )
 
     return {
+        "tun": _tun_name(config),
+        "interface": {k: state.get("interface", {}).get(k, v) for k, v in UI_DEFAULTS.items()},
         "protected": bool(state.get("_keyId")),
         "profiles": profiles,
         "active": known,
@@ -1435,9 +1698,15 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _wait_port(port: int, process: subprocess.Popen, timeout: float) -> bool:
+def _cancelled(cancel) -> bool:
+    return cancel is not None and cancel.is_set()
+
+
+def _wait_port(port: int, process: subprocess.Popen, timeout: float, cancel=None) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if _cancelled(cancel):
+            return False
         if process.poll() is not None:
             return False
         try:
@@ -1465,14 +1734,18 @@ def _stop(process: subprocess.Popen) -> None:
             pass
 
 
-def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> dict:
+def check_node(
+    node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE, cancel=None
+) -> dict:
     """Measure a real tunnel round-trip through a temporary Xray SOCKS inbound."""
+    result: dict = {"id": node["id"], "name": node["name"]}
+    if _cancelled(cancel):
+        result.update({"state": "CANCELLED"})
+        return result
     xray_bin = shutil.which("xray")
     curl_bin = shutil.which("curl")
     if not xray_bin or not curl_bin:
         return {"id": node["id"], "state": "ERROR", "error": "xray or curl not found"}
-
-    result: dict = {"id": node["id"], "name": node["name"]}
 
     with tempfile.TemporaryDirectory(prefix="lunar-check-") as tmp:
         port = _free_port()
@@ -1489,8 +1762,10 @@ def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> 
                 start_new_session=True,
             )
             try:
-                if not _wait_port(port, process, min(timeout, 5)):
-                    if process.poll() is None:
+                if not _wait_port(port, process, min(timeout, 5), cancel):
+                    if _cancelled(cancel):
+                        result.update({"state": "CANCELLED"})
+                    elif process.poll() is None:
                         result.update({"state": "TIMEOUT"})
                     else:
                         result.update(
@@ -1499,7 +1774,7 @@ def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> 
                     return result
 
                 started = time.monotonic()
-                probe = subprocess.run(
+                probe = subprocess.Popen(
                     [
                         curl_bin,
                         "-q", "--noproxy", "",
@@ -1514,22 +1789,33 @@ def check_node(node: dict, timeout: int = 5, probe_url: str = DEFAULT_PROBE) -> 
                         "%{time_total}",
                         probe_url,
                     ],
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
                     text=True,
+                    start_new_session=True,
                 )
+                while probe.poll() is None:
+                    if _cancelled(cancel):
+                        _stop(probe)
+                        result.update({"state": "CANCELLED"})
+                        return result
+                    time.sleep(0.05)
+                stdout, stderr = probe.communicate()
                 if probe.returncode == 0:
                     try:
-                        elapsed_ms = int(float(probe.stdout.strip()) * 1000)
+                        elapsed_ms = int(float(stdout.strip()) * 1000)
                     except ValueError:
                         elapsed_ms = int((time.monotonic() - started) * 1000)
                     result.update({"state": "ALIVE", "ms": elapsed_ms})
                 elif probe.returncode == 28:
                     result.update({"state": "TIMEOUT"})
                 else:
+                    detail = stderr.strip()[:120]
                     result.update(
                         {
                             "state": "ERROR",
-                            "error": f"curl exit {probe.returncode}",
+                            "error": f"curl exit {probe.returncode}"
+                            + (f": {detail}" if detail else ""),
                         }
                     )
                 return result
@@ -1543,6 +1829,7 @@ def check_nodes(
     jobs: int = 6,
     timeout: int = 5,
     on_result=None,
+    cancel=None,
 ) -> list[dict]:
     state = load_state()
     todo: list[dict] = []
@@ -1558,20 +1845,44 @@ def check_nodes(
     if not todo:
         return results
 
-    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        futures = {
-            pool.submit(check_node, node, timeout): node for node in todo
-        }
-        for future in as_completed(futures):
-            node = futures[future]
-            try:
-                item = future.result()
-            except Exception as exc:  # noqa: BLE001 - surfaced to the UI
-                item = {"id": node["id"], "name": node["name"], "state": "ERROR", "error": str(exc)}
-            item["profile"] = node["profile"]
-            results.append(item)
-            if on_result:
-                on_result(item)
+    executor = ThreadPoolExecutor(max_workers=max(1, jobs))
+    futures = {
+        executor.submit(check_node, node, timeout, DEFAULT_PROBE, cancel): node
+        for node in todo
+    }
+    pending = set(futures)
+    cancelled = False
+    try:
+        while pending and not _cancelled(cancel):
+            done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+            for future in done:
+                if _cancelled(cancel):
+                    cancelled = True
+                    break
+                node = futures[future]
+                try:
+                    item = future.result()
+                except Exception as exc:  # noqa: BLE001 - surfaced to the UI
+                    item = {"id": node["id"], "name": node["name"], "state": "ERROR", "error": str(exc)}
+                if item.get("state") == "CANCELLED":
+                    continue
+                item["profile"] = node["profile"]
+                results.append(item)
+                if on_result:
+                    on_result(item)
+            if cancelled:
+                break
+        if cancelled or _cancelled(cancel):
+            for future in futures:
+                future.cancel()
+            executor.shutdown(wait=False, cancel_futures=True)
+        else:
+            executor.shutdown(wait=True)
+    except BaseException:
+        for future in futures:
+            future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
     return results
 
 

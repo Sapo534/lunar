@@ -76,6 +76,53 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [ ] Package v0.5.2 only on explicit request. See the
       [handoff notes](lunar-vpn.md#development-handoff).
 
+## v0.5.3 — VPN experience
+
+Development closed on 2026-12-23. See the [VPN guide](lunar-vpn.md) for
+upgrade steps and the [handoff](lunar-vpn.md#development-handoff) for
+verification and remaining manual checks.
+
+- [x] Share VPN command handling between the compact client and Lunar Settings.
+- [x] Open a specific VPN section in a new or existing editor without saving
+      pending appearance changes. Hide VPN when the user CLI is absent.
+- [x] Move imports, profile removal, per-subscription refresh, bypass rules,
+      app launchers, encryption and the kill switch into Settings.
+- [x] Keep emergency unlock in Control Center. Show the configured server,
+      tunnel rates, latency check progress and speed test results.
+- [x] Search servers, pin individual nodes and sort by name or measured latency.
+- [x] Offer an explicit HTTPS tunnel check in Diagnostics.
+- [x] Align server names and replace Unicode controls with themed SVG icons.
+- [x] Show explicit tunnel check results, blocked network status and retry
+      after failed switches. Link directly to bypass and subscriptions.
+- [x] Filter individual servers by favorites, availability and transport.
+      Color latency and show the number of available servers in a group.
+- [x] Name and rename subscriptions, collapse import and subscription actions,
+      choose compatible desktop applications and remove commented bypass rules.
+- [x] Animate the system monitor and VPN graphs from left to right, then scroll
+      smoothly. Keep sampling TUN traffic when the VPN page closes.
+- [x] Add session rates, peaks, duration and optional 30-day local totals with
+      reset in Lunar Settings → VPN → Statistics.
+- [x] Cancel all-server checks without leaving probes running, keep partial
+      results, and show localized errors with expandable CLI details.
+- [x] Show Xray version, TUN presence, last check and saved bypass rules in
+      Diagnostics.
+- [x] Keep the configured server visible until a switch commits, distinguish
+      HTTPS results from command errors and expose failed probe details in both clients.
+- [x] Design the [optional panel widget, quick actions and notifications](lunar-vpn.md#panel-widget-and-quick-actions).
+- [x] Design [opt-in checks, reconnection and failover](lunar-vpn.md#automatic-checks-and-recovery).
+
+### VPN follow-up
+
+- [ ] Verify the 0.5.3 layout, graph, check cancellation, error details and
+      diagnostics with a real provider in a disposable desktop session.
+- [ ] Package 0.5.3 only on explicit request.
+
+Future implementation, with no target version assigned:
+
+- [ ] Implement the optional widget, hover menu, quick actions and notifications.
+- [ ] Implement automatic checks, reconnection and failover with separate opt-ins.
+- [ ] Evaluate privacy mode, a DNS editor and further app bypass improvements.
+
 ## v0.6 — Personalization+
 
 - [ ] Save and switch between named appearance profiles and built-in presets.

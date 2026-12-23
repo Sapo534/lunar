@@ -10,7 +10,7 @@ import "../services"
 Window {
     id: window
     required property bool previewConnected
-    readonly property bool narrow: width < 780 || height < 620
+    readonly property bool narrow: width < 780 || height < (hasVpn ? 660 : 620)
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
@@ -23,7 +23,31 @@ Window {
         { title: "Language", icon: "language", hint: "Choose the language for Lunar and Lunar Settings." },
         { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." },
         { title: "Panel", icon: "panel", hint: "Preview the panel on all displays. Some widgets appear only when in use." }
-    ]
+    ].concat(hasVpn ? [{ title: "VPN", icon: "vpn", hint: "VPN actions take effect immediately, independently of appearance changes." }] : [])
+    property bool hasVpn: false
+    property string requestedVpn: Quickshell.env("LUNAR_SETTINGS_VPN") || ""
+    readonly property bool vpnPage: hasVpn && page === 10
+    function openVpn(section) {
+        if (displays.testing || !vpn.sections.includes(section)) return
+        if (!hasVpn) {
+            requestedVpn = section
+            vpnCheck.running = true
+            return
+        }
+        page = 10
+        vpn.section = section
+        scroll.contentY = 0
+    }
+    Process {
+        id: vpnCheck
+        running: true
+        command: ["test", "-x", Quickshell.env("HOME") + "/.local/bin/xray-servers"]
+        onExited: (code, status) => {
+            window.hasVpn = !code && !status
+            if (window.hasVpn && window.requestedVpn) window.openVpn(window.requestedVpn)
+            window.requestedVpn = ""
+        }
+    }
     property int page: 0
     readonly property bool displayPage: page === 8
     property var resources: ({ wallpapers: [], icons: [], cursors: [], hyprcursors: [] })
@@ -49,20 +73,20 @@ Window {
     minimumWidth: 360
     minimumHeight: 340
     onClosing: event => {
-        event.accepted = !Preferences.pending
+        event.accepted = !Preferences.pending && !vpn.busy
         if (event.accepted && displays.testing) displays.answer(false)
         if (event.accepted) Qt.quit()
     }
 
     Shortcut {
         sequences: [StandardKey.Save]
-        enabled: window.displayPage ? displays.canTest : Preferences.writable && !!Preferences.draft
+        enabled: !window.vpnPage && (window.displayPage ? displays.canTest : Preferences.writable && !!Preferences.draft)
         onActivated: window.displayPage ? displays.test() : Preferences.apply()
     }
 
     Shortcut {
         sequence: "Escape"
-        enabled: window.displayPage ? displays.dirty || displays.testing : !!Preferences.draft && !Preferences.pending
+        enabled: !window.vpnPage && (window.displayPage ? displays.dirty || displays.testing : !!Preferences.draft && !Preferences.pending)
         onActivated: window.displayPage ? displays.cancel() : Preferences.cancel()
     }
 
@@ -186,7 +210,7 @@ Window {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.leftMargin: 12
-                    text: "Lunar Settings  /  0.5.2"
+                    text: "Lunar Settings  /  0.5.3"
                     color: Theme.muted
                     font.family: "monospace"
                     font.pixelSize: 11
@@ -207,6 +231,7 @@ Window {
                 Layout.rightMargin: window.margin
                 model: window.pages.map(item => I18n.t(item.title))
                 currentIndex: window.page
+                displayText: model[window.page] ?? ""
                 onActivated: index => window.page = index
                 Accessible.name: I18n.t("Settings")
             }
@@ -291,6 +316,12 @@ Window {
                         visible: window.page === 9
                         Layout.fillWidth: true
                     }
+                    VpnSettingsPage {
+                        id: vpn
+                        visible: window.vpnPage
+                        Layout.fillWidth: true
+                        onSectionChanged: scroll.contentY = 0
+                    }
                     ColumnLayout {
                         visible: window.page === 7
                         Layout.fillWidth: true
@@ -313,6 +344,7 @@ Window {
 
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
             GridLayout {
+                visible: !window.vpnPage
                 Layout.fillWidth: true
                 Layout.margins: 16
                 Layout.leftMargin: window.margin

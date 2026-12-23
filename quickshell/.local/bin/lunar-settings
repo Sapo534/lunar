@@ -2,4 +2,15 @@
 set -eu
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/lunar/settings.qml"
+if [ "$#" -gt 0 ]; then
+    [ "$1" = vpn ] && [ "$#" -le 2 ] || exit 2
+    section=${2:-general}
+    case "$section" in
+        general|subscriptions|bypass|security|statistics|diagnostics) ;;
+        *) exit 2 ;;
+    esac
+    qs -p "$config" ipc call settings vpn "$section" >/dev/null 2>&1 ||
+        exec env LUNAR_SETTINGS_VPN="$section" qs -n -p "$config"
+    exit 0
+fi
 qs -p "$config" ipc call settings show >/dev/null 2>&1 || exec qs -n -p "$config"

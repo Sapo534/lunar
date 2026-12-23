@@ -13,10 +13,35 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.5.2
+## Running v0.5.3
 
-[Lunar VPN](lunar-vpn.md) lives in Control Center. Its privileged helpers,
-profile store and security options are independent of appearance preferences.
+[Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
+Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
+`lunar-settings vpn` or append `general`, `subscriptions`, `bypass`, `security`,
+`statistics` or `diagnostics`. The launcher routes to the existing editor via IPC, or passes
+the initial section to a new instance via `LUNAR_SETTINGS_VPN`. Display trials
+must finish before navigating. VPN actions apply immediately via the VPN CLI.
+The appearance draft stays intact; its footer and shortcuts are inactive on
+the VPN page. Closing the editor still discards unapplied appearance changes.
+The editor waits for a running VPN change to finish before accepting a close.
+The bypass picker reads Quickshell's `DesktopEntries` only while open. Selecting
+an application fills the command field for review. Saving and running it are
+separate actions. See [VPN controls and storage](lunar-vpn.md#quick-controls-and-settings).
+
+The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-controls)
+are proposals for later versions. In 0.5.3, switching servers and checking
+the tunnel require a user action.
+
+**Statistics** shows the current session from the panel's shared TUN sampler.
+The panel keeps sampling when the tab closes. The system monitor and VPN use
+the same animated one-minute chart; only visible charts animate. Optional
+[daily VPN totals](lunar-vpn.md#traffic-statistics) are stored separately from
+appearance settings and can be cleared or disabled in Statistics.
+
+**Diagnostics** shows the last HTTPS check completed in this editor.
+If a check cannot start, the previous result stays visible. Expand **Details**
+to read the error. The bypass list shows saved entries; it does not verify
+which rules are in effect.
 
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
@@ -320,7 +345,7 @@ UI; native generation runs only when saving through Lunar.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.5.2. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.5.3. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Portable appearance profiles (v0.6)

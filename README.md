@@ -25,11 +25,12 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | Page | What you can change |
 | --- | --- |
 | [Panel](docs/lunar-settings.md#shell-controls) | Move the bar to the top or bottom, drag nine widgets into order, and choose workspace indicators and title text. |
-| [Appearance and Palette](docs/lunar-settings.md#running-v052) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
+| [Appearance and Palette](docs/lunar-settings.md#running-v053) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
 | [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
 | [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. Apply updates a running Hyprpaper immediately. |
 | [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
+| [VPN](docs/lunar-vpn.md) | Manage subscriptions, exceptions, favorites and security with the optional `vpn` package. VPN actions apply immediately. |
 
 **Display changes have a separate confirmation step.** Choose **Test layout**
 and select **Keep** within 15 seconds. A separate process restores the previous
@@ -88,13 +89,20 @@ setup via `sudo ./vpn-system/install-system.sh` are separate.
 
 ## Lunar VPN
 
-Open **Control Center → VPN**. Version 0.5.2 adds optional profile encryption
-and a host-wide kill switch. Both start off. **Enabling the kill switch can
+In 0.5.3, use **Control Center → VPN** to connect, search, pin or test
+servers. Select the gear or run `lunar-settings vpn` to manage profiles,
+bypass rules and security. Open `lunar-settings vpn statistics` for the
+live traffic graph and optional 30-day totals, or `lunar-settings vpn diagnostics`
+to check the tunnel and inspect the service and TUN interface.
+
+Profile encryption and the host-wide kill switch both start off.
+**Enabling the kill switch can
 disconnect remote sessions and blocks direct traffic even when Xray stops.**
 Use `xray-servers lock off` locally to restore normal routing.
 
-On upgrade, update the system helpers and reapply a trusted server to generate
-the new configuration. Read the [VPN setup and recovery guide](docs/lunar-vpn.md)
+From 0.5.2, relink `quickshell` and `vpn` for the new UI and commands.
+From earlier versions, also update the system helpers and reapply a trusted
+server. Read the [VPN setup and recovery guide](docs/lunar-vpn.md)
 first, including the new device IDs, DNS policy and limitations.
 
 ## Shortcuts

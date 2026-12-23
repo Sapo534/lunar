@@ -125,7 +125,15 @@ BarPopup {
                 }
 
                 Item { Layout.fillWidth: true }
-                Btn { label: "×"; implicitWidth: 28; onClicked: cc.requestClose() }
+                IconButton {
+                    glyph: "close"
+                    text: I18n.t("Close")
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    icon.width: 16
+                    icon.height: 16
+                    onClicked: cc.requestClose()
+                }
             }
 
             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
@@ -138,7 +146,14 @@ BarPopup {
                 AudioPage { id: audio }
                 NetworkPage { id: network; active: cc.open && StackLayout.isCurrentItem }
                 BluetoothPage { id: bluetooth }
-                VpnPage { id: vpn; active: cc.open && StackLayout.isCurrentItem }
+                VpnPage {
+                    id: vpn
+                    active: cc.open && StackLayout.isCurrentItem
+                    onOpenSettings: section => {
+                        cc.requestClose()
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/lunar-settings", "vpn", section])
+                    }
+                }
                 SettingsPage {
                     id: settings
                     onOpenSettings: {

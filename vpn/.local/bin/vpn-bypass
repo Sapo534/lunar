@@ -41,32 +41,64 @@ cmd_add() {
         echo "Expected an IPv4 address, subnet or domain" >&2
         exit 1
     fi
-    touch "$CFG/$kind.txt"
-    grep -qxF -- "$e" "$CFG/$kind.txt" || echo "$e" >> "$CFG/$kind.txt"
+    edit_list "$CFG/$kind.txt" add "$e" || return 1
     reload
 }
 
 cmd_rm() {
-    local e f
+    local e kind
     e="$(normalize "${1:-}")"
-    for f in ips domains; do
-        if [[ -f $CFG/$f.txt ]]; then
-            grep -vxF -- "$e" "$CFG/$f.txt" > "$CFG/$f.txt.tmp"
-            mv "$CFG/$f.txt.tmp" "$CFG/$f.txt"
-        fi
-    done
+    kind=$(classify "$e") || return 1
+    edit_list "$CFG/$kind.txt" rm "$e" || return 1
     reload
 }
 
+strip_comment() {
+    value=${1%%#*}
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+}
+
+cmd_app() {
+    local entry="$2"
+    [[ $entry == *"|"* && $entry != *"#"* && ! $entry =~ [[:cntrl:]] ]] || return 1
+    [[ ${entry%%|*} =~ [^[:space:]] && ${entry#*|} =~ [^[:space:]] ]] || return 1
+    edit_list "$CFG/apps.txt" "$1" "$entry"
+}
+
+edit_list() {
+    local file="$1" action="$2" entry="$3" tmp line value raw found=0
+    [[ -f $file || ( $action == add* && ! -e $file ) ]] || return 1
+    [[ -e $file ]] || touch "$file" || return 1
+    tmp=$(mktemp "$CFG/.list.XXXXXX") || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+        strip_comment "$line"
+        if [[ $action != *-app ]]; then value=${value,,}; fi
+        raw=${line,,}
+        if [[ $value == "$entry" || ( $action != *-app && $value =~ ^[[:space:]]*$ && $raw == "${entry,,}"* ) ]]; then
+            if [[ $action == add* ]]; then rm -f "$tmp"; return 0; fi
+            [[ $value == "$entry" ]] && found=1
+            continue
+        fi
+        printf '%s\n' "$line" || { rm -f "$tmp"; return 1; }
+    done < "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+    if [[ $action == add* ]]; then
+        printf '%s\n' "$entry" >> "$tmp" || { rm -f "$tmp"; return 1; }
+    elif (( !found )); then
+        rm -f "$tmp"
+        return 1
+    fi
+    mv -- "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+}
+
 cmd_list() {
-    local line
+    local line value
     for pair in "ips:ip" "domains:domain" "apps:app"; do
         local file="${pair%%:*}" kind="${pair##*:}"
         [[ -f $CFG/$file.txt ]] || continue
-        while IFS= read -r line; do
-            line="${line%%#*}"
-            line="$(echo "$line" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
-            [[ -n $line ]] && printf '%s\t%s\n' "$kind" "$line"
+        while IFS= read -r line || [[ -n $line ]]; do
+            strip_comment "$line"
+            [[ -n $value ]] && printf '%s\t%s\n' "$kind" "$value"
         done < "$CFG/$file.txt"
     done
     return 0
@@ -75,6 +107,7 @@ cmd_list() {
 case "${1:-}" in
     add)    cmd_add "${2:-}" ;;
     rm)     cmd_rm "${2:-}" ;;
+    add-app|rm-app) cmd_app "$1" "${2:-}" ;;
     clip)   cmd_add "$(wl-paste -n 2>/dev/null | head -n1)" ;;
     list)   cmd_list ;;
     reload) reload ;;

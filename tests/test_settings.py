@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -66,6 +67,8 @@ class Desktop:
         editor.write_text(editor.read_text().replace(
             "ShellRoot {", "ShellRoot {\n    Probe { editorWindow: window }"
         ))
+        window = self.app / "settings/SettingsWindow.qml"
+        window.write_text(window.read_text().replace("id: window", "id: window\n    property alias testVpn: vpn"))
         (self.app / "receiver.qml").write_text(
             'import Quickshell\nimport "services"\nShellRoot { PreviewServer {} Probe {} }\n'
         )
@@ -637,59 +640,184 @@ def test_failed_write_can_be_retried(desktop: Desktop) -> None:
         assert json.loads(desktop.settings.read_text())["theme"] == "light"
 
 
+def test_vpn_absent_and_invalid_route(desktop: Desktop) -> None:
+    desktop.env["LUNAR_SETTINGS_VPN"] = "security"
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.expect(vpnSection="", vpnReady=False)
+        assert editor.call("click", "VPN") == "false"
+        result = subprocess.run([ROOT / "quickshell/.local/bin/lunar-settings", "vpn", "invalid"],
+                                env=desktop.env, timeout=4)
+        assert result.returncode == 2
+
+
+def test_spark_motion(desktop: Desktop) -> None:
+    (desktop.app / "spark.qml").write_text("""
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "components"
+ShellRoot {
+    Window {
+        width: 420; height: 100; visible: true
+        Spark {
+            id: chart
+            anchors.fill: parent
+            values: Array.from({length: 60}, (_, i) => i % 2 ? 10 : 80)
+            values2: [20, 40, 30]
+        }
+    }
+    IpcHandler {
+        target: "probe"
+        function state(): string {
+            return JSON.stringify({ready: chart.drawing, moving: chart.progress > 0 && chart.progress < 1,
+                done: chart.progress === 1, revealing: chart.reveal > 0 && chart.reveal < 1})
+        }
+        function tick(): void { chart.values = chart.values.concat([70]) }
+        function toggle(): void { chart.live = !chart.live }
+    }
+}
+""")
+    with desktop.run("spark") as chart:
+        chart.call("tick")
+        chart.expect(moving=True)
+        chart.expect(done=True)
+        chart.call("toggle")
+        chart.call("tick")
+        chart.expect(ready=False, done=True)
+        chart.call("toggle")
+        chart.expect(revealing=True)
+    assert "Error:" not in chart.log.read_text()
+
+
 def test_vpn_controls_offscreen(desktop: Desktop) -> None:
-    """Run only the VPN page against private command stubs, including the import pipe."""
+    """Run the compact client and the real settings editor with private commands."""
     home = desktop.config.parent
     bin_dir = home / ".local/bin"
     bin_dir.mkdir(parents=True)
     desktop.env.update(PATH=f"{bin_dir}:{desktop.env['PATH']}")
+    apps = home / "data/applications"
+    apps.mkdir(parents=True)
+    desktop.env.update(XDG_DATA_HOME=str(apps.parent), XDG_DATA_DIRS=str(home / "empty"))
+    for name, launch in (("Hidden", "hidden\nNoDisplay=true"), ("Terminal", "term\nTerminal=true"),
+                         ("Bad", 'player "two words"'), ("Player", "player --new %U")):
+        (apps / f"{name}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={launch}\n")
+    desktop.env.update(XDG_STATE_HOME=str(home / "state"))
     for name in ("vpn-bypass", "systemctl", "xray-servers"):
         command = bin_dir / name
         command.write_text("""#!/usr/bin/env python
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 home = Path.home()
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if name == 'systemctl':
-    print('inactive')
+    print('inactive' if (home / 'stopped').exists() else 'active')
+elif name == 'vpn-bypass':
+    if args[0] == 'add':
+        (home / 'added').write_text(args[1])
+    elif args[0] == 'add-app':
+        (home / 'launcher').write_text(args[1])
+    else:
+        print('domain\\texample.org')
 elif name == 'xray-servers':
-    if args[0] == 'list':
+    if args[0] == 'traffic':
+        import xray_core as core
+        if args[1] == 'watch':
+            def counters(self):
+                count = int(time.monotonic() * 1000)
+                return (1, count, 2 * count)
+            core._Traffic.counters = counters
+            core.watch_traffic()
+        else:
+            core.traffic_history(args[1])
+    elif args[0] == 'list':
         nodes = [
             {'id': 'n-111111111111', 'name': '🇩🇪 Karlsruhe', 'host': '192.0.2.1',
              'port': 443, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
             {'id': 'n-222222222222', 'name': '🇩🇪 Karlsruhe', 'host': '192.0.2.2',
-             'port': 2113, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
+             'port': 2113, 'transport': 'xhttp', 'security': 'reality', 'kind': 'uri'},
             {'id': 'n-333333333333', 'name': '🇩🇪 Berlin', 'host': '192.0.2.3',
              'port': 443, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
         ]
+        nodes[2]['favorite'] = (home / 'pinned').exists()
         print(json.dumps({'profiles': [{'id': 'sub-test', 'name': 'Test', 'kind': 'subscription',
                                         'nodes': nodes, 'lastError': None}],
-                          'active': None, 'activeKnown': False,
+                          'active': {'profile': 'sub-test', 'node': (home / 'current').read_text()
+                                     if (home / 'current').exists() else nodes[0]['id']}, 'tun': 'test0',
+                          'interface': {'showEndpoints': not (home / 'hide').exists()},
                           'protected': (home / 'protected').exists()}))
+    elif args[0] == 'interface':
+        assert args[1:] == ['showEndpoints', 'off']
+        (home / 'hide').touch()
+    elif args[0] == 'check':
+        if (home / 'slow').exists():
+            print(json.dumps({'id': 'n-111111111111', 'profile': 'sub-test', 'state': 'ALIVE', 'ms': 10}), flush=True)
+            time.sleep(10)
+            sys.exit(0)
+        for i in [3, 1, 2]:
+            item = {'id': 'n-' + str(i)*12, 'profile': 'sub-test', 'state': 'TIMEOUT'}
+            if i != 1:
+                item.update(state='ALIVE', ms=100-i)
+            print(json.dumps(item))
+    elif args[0] == 'probe':
+        if (home / 'unavailable').exists():
+            print('Start Xray before checking the tunnel', file=sys.stderr)
+            sys.exit(1)
+        if (home / 'fail').exists():
+            print(json.dumps({'check': 'failed'}))
+            print('Synthetic HTTPS failure', file=sys.stderr)
+            sys.exit(1)
+    elif args[0] == 'speedtest':
+        print(json.dumps({'state': 'OK', 'down_mbps': 123.4, 'up_mbps': 56.7}))
+    elif args[0] == 'favorite':
+        assert args[1:] == ['sub-test', 'n-333333333333', 'on']
+        (home / 'pinned').touch()
     elif args[0] == 'apply':
         with (home / 'applied').open('a') as log:
             log.write(' '.join(args) + '\\n')
+        deadline = time.monotonic() + 5
+        while (home / 'hold-switch').exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if (home / 'rollback').exists():
+            print(json.dumps({'check': 'failed'}))
+            print('Previous Xray configuration restored. Tunnel HTTPS check failed', file=sys.stderr)
+            sys.exit(1)
+        if (home / 'fail').exists():
+            print('Xray validation failed: synthetic detail', file=sys.stderr)
+            sys.exit(1)
+        (home / 'current').write_text(args[2])
     elif args[0] == 'lock':
         if args[1] == 'on':
             (home / 'locked').touch()
+        if args[1] == 'off':
+            (home / 'locked').unlink(missing_ok=True)
         print('on' if (home / 'locked').exists() else 'off')
     elif args[0] == 'protect':
         (home / 'protected').touch()
     elif args[0] == 'import-sub':
-        assert 'LUNAR_XRAY_STDIN' not in os.environ and len(args) == 1
+        assert 'LUNAR_XRAY_STDIN' not in os.environ and args == ['import-sub', '--stdin-name']
         assert sys.stdin.readline().strip() == 'https://test.invalid/sample'
+        assert sys.stdin.readline().strip() == 'New subscription'
         (home / 'imported').touch()
+    elif args[0] == 'rename':
+        assert args == ['rename', 'sub-test']
+        (home / 'renamed').write_text(sys.stdin.readline().strip())
+    elif args[0] == 'diagnostics':
+        print(json.dumps({'xrayVersion': 'Xray 25.1.0 test', 'tun': 'test0', 'tunPresent': True}))
     else:
         (home / 'unexpected').touch()
 """)
         command.chmod(0o700)
-    page = desktop.app / "controlcenter/VpnPage.qml"
-    page.write_text(page.read_text().replace("id: page", """id: page
-    function testImport() {
-        subField.text = "https://test.invalid/sample"
-        importSubscription()
-    }""", 1))
+    shutil.copy(ROOT / "vpn/.local/lib/lunar-vpn/xray_core.py", bin_dir)
+    profiles = desktop.app / "settings/VpnProfiles.qml"
+    profiles.write_text(profiles.read_text().replace(
+        "id: link", 'id: link\n            onVisibleChanged: if (visible) text = "https://test.invalid/sample"'
+    ).replace("id: label", 'id: label\n            onVisibleChanged: if (visible) text = "New subscription"').replace(
+        "text: profile.modelData.name\n", 'text: "Renamed"\n'
+    ))
+    bypass = desktop.app / "settings/VpnBypass.qml"
+    bypass.write_text(bypass.read_text().replace("id: address", 'id: address\n            text: "test.invalid"'))
     (desktop.app / "vpn.qml").write_text("""
 import QtQuick
 import Quickshell
@@ -703,52 +831,264 @@ ShellRoot {
     IpcHandler {
         target: "probe"
         function state(): string {
-            return JSON.stringify({ready: vpn.profilesReady, lock: vpn.lockState,
-                encrypted: vpn.protectedProfiles, armed: vpn.armedSecurity,
-                busy: vpn.busy, notice: vpn.message?.key,
-                rows: vpn.rows.map(r => ({kind: r.kind, count: r.count || 0,
-                    collapsed: r.collapsed ?? null,
-                    nodeId: r.kind === 'group' ? r.first.id : (r.node?.id || '')}))})
+            function hasText(item, text) {
+                if (!item.visible) return false
+                if (item.text === text) return true
+                return item.children.some(child => hasText(child, text))
+            }
+            return JSON.stringify({ready: vpn.backend.ready, lock: vpn.backend.lockState,
+                last: vpn.backend.lastCheck, originalName: hasText(vpn, '🇩🇪 Karlsruhe'),
+                originalEndpoint: hasText(vpn, 'VLESS · REALITY · XHTTP · 192.0.2.2:2113'),
+                expandedError: hasText(vpn, 'Synthetic HTTPS failure'),
+                checked: vpn.checkedCount, favorite: vpn.servers.rows[0]?.kind === 'favorites',
+                speed: vpn.speedResult,
+                health: vpn.backend.checkState, current: vpn.backend.current?.id,
+                status: vpn.backend.connectionStatus,
+                detail: vpn.backend.detail,
+                trafficLive: vpn.traffic.live,
+                trafficGraph: vpn.traffic.history.length > 1,
+                trafficTotal: vpn.traffic.downTotal > 0 && vpn.traffic.upTotal > 0,
+                samples: vpn.traffic.history.length,
+                trafficClock: vpn.traffic.durationText.length === 8 && vpn.traffic.durationText !== "00:00:00",
+                room: vpn.servers.height > 200 && vpn.contentHeight === vpn.height,
+                busy: vpn.backend.busy, pending: vpn.pending, notice: vpn.backend.notice,
+                rows: vpn.servers.rows.map(r => ({kind: r.kind, count: r.count || 0,
+                    collapsed: !vpn.servers.expanded[r.key], nodeId: r.node?.id || ''}))})
         }
         function open(): void { vpn.active = true }
-        function toggle(name: string): void { vpn.toggleSecurity(name, true) }
-        function importSub(): void { vpn.testImport() }
-        function expand(index: int): void { vpn.toggleGroup(vpn.rows[index].key) }
-        function connect(index: int): void { vpn.activateRow(vpn.rows[index]) }
+        function closePage(): void { vpn.active = false }
+        function groupSummary(): string {
+            return vpn.servers.groupSummary(vpn.servers.rows.find(row => row.kind === 'group'))
+        }
+        function testAll(): void { vpn.servers.order = 2; vpn.checkAll() }
+        function press(label: string): bool {
+            function click(item) {
+                if (!item.visible || !item.enabled) return false
+                if (item.text === label && typeof item.click === 'function') {
+                    item.click()
+                    return true
+                }
+                for (const child of item.children)
+                    if (click(child)) return true
+                return false
+            }
+            return click(vpn)
+        }
+        function search(value: string): void { vpn.servers.query = value }
+        function transport(value: string): void { vpn.servers.transport = value }
+        function connect(index: int): void { vpn.activateRow(vpn.servers.rows[index]) }
     }
 }
 """)
-    with desktop.run("vpn", ready=False) as instance:
+    # Exercise the actual shell-owned sampler without starting a bar or host services.
+    receiver = desktop.app / "receiver.qml"
+    shell = (desktop.app / "shell.qml").read_text()
+    collector = shell.split("PreviewServer {}", 1)[1].split("Binding {", 1)[0]
+    receiver.write_text("import QtQuick\nimport Quickshell.Io\n" + receiver.read_text().replace(
+        "Probe {}", "Probe {}\n" + collector + "\n"))
+    with desktop.run("receiver"), desktop.run("vpn", ready=False) as instance:
         instance.expect(ready=False, lock="unknown")
         instance.call("open")
-        instance.expect(ready=True, lock="off", encrypted=False)
-        instance.call("toggle", "lock")
-        instance.expect(armed="lockon", lock="off")
-        assert not (home / "locked").exists()
-        instance.call("toggle", "lock")
-        instance.expect(armed="", lock="on", busy=False)
-        instance.call("toggle", "protect")
-        instance.expect(armed="protecton", encrypted=False)
-        instance.call("toggle", "protect")
-        instance.expect(armed="", encrypted=True, busy=False)
-        instance.call("importSub")
-        instance.expect(notice="SUBSCRIPTION ADDED", busy=False)
-        assert (home / "imported").exists()
+        instance.expect(ready=True, lock="off", room=True, health="")
+        instance.expect(trafficLive=True, trafficGraph=True, trafficTotal=True, trafficClock=True)
+        samples = json.loads(instance.call("state"))["samples"]
+        instance.call("closePage")
+        instance.expect(trafficLive=False)
+        snapshot = home / "lunar-vpn-traffic.json"
+        deadline = time.monotonic() + 4
+        while len(json.loads(snapshot.read_text())["down"]) <= samples and time.monotonic() < deadline:
+            time.sleep(0.05)
+        instance.call("open")
+        instance.expect(trafficLive=True, trafficTotal=True)
+        assert json.loads(instance.call("state"))["samples"] > samples
+        assert not (home / "state/lunar-vpn/traffic.json").exists()
         rows = json.loads(instance.call("state"))["rows"]
         assert [row["kind"] for row in rows] == ["header", "group", "node"]
         assert rows[1]["count"] == 2 and rows[1]["collapsed"]
         assert rows[1]["nodeId"] == "n-111111111111"
         instance.call("connect", "1")
-        instance.expect(notice="APPLIED", busy=False)
+        instance.expect(notice="Tunnel check passed", busy=False, health="passed", detail="")
         assert (home / "applied").read_text().splitlines()[-1] == \
             "apply sub-test n-111111111111 --restart"
-        instance.call("expand", "1")
+        assert instance.call("press", "Expand server group") == "true"
         rows = json.loads(instance.call("state"))["rows"]
         assert [row["kind"] for row in rows] == ["header", "group", "node", "node", "node"]
         assert [row["nodeId"] for row in rows[2:4]] == ["n-111111111111", "n-222222222222"]
         assert rows[1]["collapsed"] is False
         instance.call("connect", "3")
-        instance.expect(notice="APPLIED", busy=False)
+        instance.expect(notice="Tunnel check passed", busy=False, current="n-222222222222", health="passed")
         assert (home / "applied").read_text().splitlines()[-1] == \
             "apply sub-test n-222222222222 --restart"
-        assert not (home / "unexpected").exists()
+        instance.call("search", "192.0.2.2")
+        rows = json.loads(instance.call("state"))["rows"]
+        assert [row["nodeId"] for row in rows] == ["", "n-222222222222"]
+        (home / "fail").touch()
+        instance.call("search", "Berlin")
+        previous = json.loads(instance.call("state"))["last"]
+        (home / "hold-switch").touch()
+        instance.call("connect", "1")
+        instance.expect(busy=True, originalName=True, originalEndpoint=True)
+        (home / "hold-switch").unlink()
+        instance.expect(notice="VPN operation failed", busy=False, pending=None, current="n-222222222222", health="",
+                        detail="Xray validation failed: synthetic detail", last=previous)
+        assert instance.call("press", "Details") == "true"
+        assert instance.call("press", "Hide details") == "true"
+        (home / "rollback").touch()
+        assert instance.call("press", "Retry") == "true"
+        instance.expect(notice="Switch failed. Previous configuration restored.", busy=False,
+                        current="n-222222222222", health="")
+        last = json.loads(instance.call("state"))["last"]
+        assert last["state"] == "failed" and last["node"] == "n-333333333333"
+        (home / "rollback").unlink()
+        assert instance.call("press", "Check tunnel") == "true"
+        instance.expect(health="failed", expandedError=False)
+        assert instance.call("press", "Details") == "true"
+        instance.expect(expandedError=True)
+        assert instance.call("press", "Hide details") == "true"
+        (home / "fail").unlink()
+        previous = json.loads(instance.call("state"))["last"]
+        (home / "unavailable").touch()
+        assert instance.call("press", "Check tunnel") == "true"
+        instance.expect(notice="Could not check the tunnel.", health="", last=previous)
+        (home / "unavailable").unlink()
+        assert instance.call("press", "Check tunnel") == "true"
+        instance.expect(health="passed")
+        instance.call("search", "no matches")
+        instance.expect(rows=[])
+        instance.call("search", "")
+        assert instance.call("press", "Filters") == "true"
+        assert instance.call("press", "Available only") == "true"
+        instance.expect(rows=[])
+        (home / "slow").touch()
+        instance.call("testAll")
+        instance.expect(checked=1)
+        assert instance.call("press", "Cancel") == "true"
+        instance.expect(notice="Check cancelled", checked=1)
+        (home / "slow").unlink()
+        instance.call("testAll")
+        instance.expect(checked=3)
+        instance.call("transport", "xhttp")
+        rows = json.loads(instance.call("state"))["rows"]
+        assert [row["nodeId"] for row in rows] == ["", "n-222222222222"]
+        assert instance.call("press", "Clear filters") == "true"
+        assert instance.call("groupSummary") == "Servers: 2 · Available: 1"
+        rows = json.loads(instance.call("state"))["rows"]
+        assert rows[1]["nodeId"] == "n-333333333333"
+        instance.call("search", "Berlin")
+        assert instance.call("press", "Add to favorites") == "true"
+        instance.expect(favorite=True)
+        instance.call("search", "")
+        assert instance.call("press", "Filters") == "true"
+        assert instance.call("press", "Favorites only") == "true"
+        rows = json.loads(instance.call("state"))["rows"]
+        assert [row["nodeId"] for row in rows] == ["", "n-333333333333"]
+        assert instance.call("press", "SPEED") == "true"
+        instance.expect(speed={"state": "OK", "down_mbps": 123.4, "up_mbps": 56.7})
+        instance.call("closePage")
+        instance.expect(health="", trafficLive=False)
+        (home / "locked").touch()
+        (home / "stopped").touch()
+        instance.call("open")
+        instance.expect(status="Network blocked", lock="on", health="")
+        assert instance.call("press", "Disable") == "true"
+        assert (home / "locked").exists()
+        assert instance.call("press", "Confirm") == "true"
+        instance.expect(lock="off", status="Disconnected")
+        (home / "stopped").unlink()
+
+    def navigate(section: str) -> None:
+        subprocess.run([ROOT / "quickshell/.local/bin/lunar-settings", "vpn", section],
+                       env=desktop.env, check=True, timeout=4)
+
+    desktop.env["LUNAR_SETTINGS_VPN"] = "security"
+    with desktop.run() as editor:
+        editor.expect(vpnSection="security", vpnReady=True, lock="off")
+        editor.call("change", '{"theme":"light"}')
+        editor.click("Enable kill switch")
+        assert not (home / "locked").exists()
+        editor.click("Cancel")
+        assert not (home / "locked").exists()
+        editor.click("Enable kill switch")
+        editor.click("Confirm")
+        editor.expect(lock="on", dirty=True)
+        editor.click("Encrypt profiles")
+        editor.click("Confirm")
+        editor.expect(encrypted=True)
+        navigate("general")
+        editor.click("Show server addresses")
+        editor.expect(showEndpoints=False)
+        navigate("subscriptions")
+        editor.expect(vpnSection="subscriptions", dirty=True)
+        assert editor.call("click", "Import") == "false"
+        editor.click("Add a connection")
+        editor.click("Import")
+        editor.expect(vpnNotice="SUBSCRIPTION ADDED")
+        assert (home / "imported").exists()
+        editor.click("Subscription actions")
+        editor.click("Rename")
+        editor.expect(vpnNotice="Subscription renamed")
+        assert (home / "renamed").read_text() == "Renamed"
+        editor.call("resize", "360")
+        navigate("bypass")
+        editor.expect(vpnSection="bypass")
+        editor.click("ADD")
+        editor.expect(vpnNotice="Bypass rules updated")
+        assert (home / "added").read_text() == "test.invalid"
+        editor.click("Installed applications")
+        assert editor.call("select", "Choose application", "2") == "false"
+        editor.select("Choose application", 1)
+        assert not (home / "launcher").exists()
+        editor.click("Add application")
+        editor.expect(vpnNotice="Bypass rules updated")
+        assert (home / "launcher").read_text() == "Player|player --new"
+        navigate("diagnostics")
+        editor.expect(vpnSection="diagnostics", vpnRules=1, lock="on")
+        assert editor.call("hasText", "Saved bypass rules · 1") == "true"
+        assert editor.call("hasText", "Bypass rules are blocked while the kill switch is on.") == "true"
+        navigate("security")
+        editor.click("Disable kill switch")
+        editor.click("Confirm")
+        editor.expect(lock="off", dirty=True)
+        editor.call("change", '{"language":"ru_RU"}')
+        editor.call("resize", "1080")
+        editor.expect(language="ru_RU")
+        editor.click("Диагностика")
+        editor.expect(vpnSection="diagnostics", vpnXray="Xray 25.1.0 test", vpnTunPresent=True, vpnRules=1)
+        assert editor.call("hasText", "Сохранённые правила обхода · 1") == "true"
+        (home / "fail").touch()
+        editor.click("Проверить туннель")
+        editor.expect(vpnLastCheck="failed")
+        editor.click("Подробности")
+        assert editor.call("hasText", "Synthetic HTTPS failure") == "true"
+        editor.click("Скрыть подробности")
+        (home / "fail").unlink()
+        editor.click("Проверить туннель")
+        editor.expect(vpnLastCheck="passed")
+        navigate("statistics")
+        editor.expect(vpnSection="statistics", dirty=True)
+        editor.call("resize", "360")
+        editor.click("Хранить статистику по дням за 30 дней")
+        editor.expect(vpnSaving=True)
+        stats = home / "state/lunar-vpn/traffic.json"
+        stats.write_text(json.dumps({"days": {
+            (date.today() - timedelta(days=i)).isoformat(): {"rx": 1024, "tx": 512, "ms": 1000}
+            for i in (0, 6, 7, 29, 30)
+        }}))
+        editor.expect(vpnDownloaded=1024)
+        editor.select("Период статистики", 1)
+        editor.expect(vpnDownloaded=2048)
+        editor.select("Период статистики", 2)
+        editor.expect(vpnDownloaded=4096)
+        editor.click("Очистить статистику по дням")
+        editor.click("Отмена")
+        editor.expect(vpnDownloaded=4096)
+        editor.click("Очистить статистику по дням")
+        editor.click("Подтвердить")
+        editor.expect(vpnDownloaded=0)
+        editor.click("Хранить статистику по дням за 30 дней")
+        editor.click("Подтвердить")
+        editor.expect(vpnSaving=False)
+        assert not stats.exists()
+        assert not (home / "locked").exists()
+        assert not desktop.settings.exists()
+    assert not (home / "unexpected").exists()

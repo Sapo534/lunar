@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -71,8 +73,14 @@ def cmd_import_link(args: argparse.Namespace) -> int:
 
 
 def cmd_import_sub(args: argparse.Namespace) -> int:
-    result = core.add_subscription(_stdin_value(), args.name or "")
+    url = _stdin_value()
+    result = core.add_subscription(url, _stdin_value() if args.stdin_name else args.name)
     print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+def cmd_rename(args: argparse.Namespace) -> int:
+    core.rename_subscription(args.profile, _stdin_value())
     return 0
 
 
@@ -98,6 +106,34 @@ def cmd_protect(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_favorite(args: argparse.Namespace) -> int:
+    core.set_favorite(args.profile, args.node, args.action == "on")
+    return 0
+
+
+def cmd_interface(args: argparse.Namespace) -> int:
+    core.set_interface_option(args.key, args.action == "on")
+    return 0
+
+
+def cmd_probe(args: argparse.Namespace) -> int:
+    core.probe_tunnel()
+    return 0
+
+
+def cmd_diagnostics(args: argparse.Namespace) -> int:
+    print(json.dumps(core.diagnostics(), ensure_ascii=False))
+    return 0
+
+
+def cmd_traffic(args: argparse.Namespace) -> int:
+    if args.action == "watch":
+        core.watch_traffic()
+    else:
+        core.traffic_history(args.action)
+    return 0
+
+
 def cmd_remove(args: argparse.Namespace) -> int:
     if args.node:
         result = core.remove_node(args.profile, args.node)
@@ -108,7 +144,18 @@ def cmd_remove(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    stop = threading.Event()
+    previous = {}
+
+    def request_stop(signum, frame) -> None:
+        stop.set()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        previous[sig] = signal.signal(sig, request_stop)
+
     def emit(item: dict) -> None:
+        if stop.is_set():
+            return
         public = {key: item[key] for key in ("id", "profile", "state", "ms", "error") if key in item}
         if args.json_lines:
             print(json.dumps(public, ensure_ascii=False), flush=True)
@@ -119,13 +166,20 @@ def cmd_check(args: argparse.Namespace) -> int:
                 + (f"  ({public['error']})" if public.get("error") else "")
             )
 
-    results = core.check_nodes(
-        profile_id=args.profile,
-        node_id=args.node,
-        jobs=args.jobs,
-        timeout=args.timeout,
-        on_result=emit,
-    )
+    try:
+        results = core.check_nodes(
+            profile_id=args.profile,
+            node_id=args.node,
+            jobs=args.jobs,
+            timeout=args.timeout,
+            on_result=emit,
+            cancel=stop,
+        )
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if stop.is_set():
+        return 130
     return 0 if results else 1
 
 
@@ -166,8 +220,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_link.set_defaults(func=cmd_import_link)
 
     p_sub = sub.add_parser("import-sub", help="add an https:// subscription from stdin")
-    p_sub.add_argument("--name", default="")
+    naming = p_sub.add_mutually_exclusive_group()
+    naming.add_argument("--name", default="")
+    naming.add_argument("--stdin-name", action="store_true", help="read the name on the second line")
     p_sub.set_defaults(func=cmd_import_sub)
+
+    p_rename = sub.add_parser("rename", help="rename a subscription using the name on stdin")
+    p_rename.add_argument("profile")
+    p_rename.set_defaults(func=cmd_rename)
 
     p_apply = sub.add_parser("apply", help="write the runtime config for a node")
     p_apply.add_argument("profile")
@@ -186,6 +246,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_protect = sub.add_parser("protect", help="encrypt or decrypt saved profiles using Secret Service")
     p_protect.add_argument("action", choices=("on", "off"))
     p_protect.set_defaults(func=cmd_protect)
+
+    p_favorite = sub.add_parser("favorite", help="pin a server in its profile")
+    p_favorite.add_argument("profile")
+    p_favorite.add_argument("node")
+    p_favorite.add_argument("action", choices=("on", "off"))
+    p_favorite.set_defaults(func=cmd_favorite)
+
+    p_interface = sub.add_parser("interface", help="set a VPN display preference")
+    p_interface.add_argument("key", choices=tuple(core.UI_DEFAULTS))
+    p_interface.add_argument("action", choices=("on", "off"))
+    p_interface.set_defaults(func=cmd_interface)
+
+    sub.add_parser("probe", help="check HTTPS through the active TUN").set_defaults(func=cmd_probe)
+
+    sub.add_parser("diagnostics", help="show read-only runtime diagnostics").set_defaults(func=cmd_diagnostics)
+
+    p_traffic = sub.add_parser("traffic", help="monitor TUN counters or manage daily totals")
+    p_traffic.add_argument("action", choices=("watch", "on", "off", "reset"))
+    p_traffic.set_defaults(func=cmd_traffic)
 
     p_remove = sub.add_parser("remove", help="remove a profile or node")
     p_remove.add_argument("profile")
@@ -225,6 +304,8 @@ def main() -> int:
         print("Error: VPN command timed out", file=sys.stderr)
         return 1
     except (OSError, RuntimeError, ValueError) as exc:
+        if isinstance(exc, core.TunnelOperationError) and exc.check:
+            print(json.dumps({"check": exc.check}))
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

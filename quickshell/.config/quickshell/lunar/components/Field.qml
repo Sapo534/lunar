@@ -11,6 +11,7 @@ Rectangle {
     signal accepted()
 
     function clear() { input.text = "" }
+    function paste() { input.paste() }
     function focusInput() { input.forceActiveFocus() }
 
     implicitHeight: 28

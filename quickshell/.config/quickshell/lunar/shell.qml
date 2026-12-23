@@ -14,6 +14,23 @@ ShellRoot {
     ClockService { id: clockSvc }
     PreviewServer {}
 
+    // One TUN sampler across all displays. EOF also stops it on shell crashes.
+    Process {
+        id: trafficCheck
+        command: ["test", "-x", Quickshell.env("HOME") + "/.local/bin/xray-servers"]
+        running: true
+        onExited: (code, status) => {
+            if (!code && !status) traffic.running = true
+        }
+    }
+    Process {
+        id: traffic
+        command: [Quickshell.env("HOME") + "/.local/bin/xray-servers", "traffic", "watch"]
+        stdinEnabled: true
+        onExited: trafficRetry.restart()
+    }
+    Timer { id: trafficRetry; interval: 10000; onTriggered: trafficCheck.running = true }
+
     // One active popup and one GPU sampling decision across all screens.
     Binding { target: SysStats; property: "pageActive"; value: shell.popup === Bar.Monitor }
 

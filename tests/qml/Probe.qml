@@ -44,6 +44,18 @@ Scope {
                 panels: probe.panels.map(row => [row.atBottom, row.positions.center, row.positions.workspaces,
                                                   row.positions.player, row.positions.clock]),
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
+                vpnSection: probe.editorWindow?.vpnPage ? probe.editorWindow.testVpn.section : "",
+                vpnReady: probe.editorWindow?.testVpn.backend.ready,
+                vpnNotice: probe.editorWindow?.testVpn.backend.notice,
+                lock: probe.editorWindow?.testVpn.backend.lockState,
+                encrypted: probe.editorWindow?.testVpn.backend.protectedProfiles,
+                showEndpoints: probe.editorWindow?.testVpn.backend.options.showEndpoints,
+                vpnXray: probe.editorWindow?.testVpn.backend.diagnostic.xrayVersion,
+                vpnTunPresent: probe.editorWindow?.testVpn.backend.diagnostic.tunPresent,
+                vpnLastCheck: probe.editorWindow?.testVpn.backend.lastCheck?.state ?? "",
+                vpnRules: probe.editorWindow?.testVpn.backend.entries.length,
+                vpnSaving: probe.editorWindow?.testVpn.statistics.saving,
+                vpnDownloaded: probe.editorWindow?.testVpn.statistics.totals.rx,
                 images: probe.editorWindow?.resources.wallpapers.length,
                 cursorOverrides: probe.editorWindow?.resources.cursorOverrides,
                 displaysReady: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Test automatic layout")),
@@ -61,6 +73,14 @@ Scope {
             probe.editorWindow.height = 640
         }
         function click(label: string): bool { return probe.button(probe.editorWindow.contentItem, label, true) }
+        function hasText(label: string): bool {
+            function contains(item) {
+                if (!item.visible) return false
+                if (item.text === label) return true
+                return item.children.some(contains)
+            }
+            return contains(probe.editorWindow.contentItem)
+        }
         function select(label: string, index: int): bool {
             return probe.choose(probe.editorWindow.contentItem, label, index)
         }

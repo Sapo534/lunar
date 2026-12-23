@@ -66,7 +66,7 @@ Singleton {
     // ── helpers ──
     function push(arr, v) {
         const n = arr.concat([v])
-        return n.length > points ? n.slice(n.length - points) : n
+        return n.slice(-(points + 1)) // Spark scrolls the outgoing sample during the next second.
     }
 
     function fmtBytes(b) {

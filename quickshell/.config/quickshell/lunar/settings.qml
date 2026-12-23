@@ -14,6 +14,10 @@ ShellRoot {
 
     IpcHandler {
         target: "settings"
+        function vpn(section: string): void {
+            window.openVpn(section)
+            show()
+        }
         function show(): void {
             window.show()
             window.raise()

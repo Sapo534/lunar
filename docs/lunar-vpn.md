@@ -1,10 +1,140 @@
-# Lunar VPN 0.5.2
+# Lunar VPN 0.5.3
 
 Lunar VPN manages a system Xray service from **Control Center → VPN**.
 The selected server and firewall affect the host. Use a local session for
 installation, upgrades and firewall changes. Keep a local terminal available.
 
+## Quick controls and settings
+
+Use **Control Center → VPN** to select a server, start or stop Xray, refresh
+subscriptions or test servers. The card shows the configured server even when
+Xray is stopped. During a switch the card keeps the previous server and
+endpoint until the new selection is saved. **Service running** describes
+systemd state. Selecting a server tests HTTPS; starting the existing
+configuration does not. Use the globe to check the running tunnel
+explicitly. Each client shows its last result for
+up to 60 seconds, clearing it on page exit, a detected service stop or a change
+of node. A past success cannot guarantee connectivity. **Network blocked**
+means the kill switch is on and Xray is inactive or failed. Check the service
+and use the local recovery steps below if needed.
+
+Click the gear for **Lunar Settings → VPN**. The bottom row also opens
+**Bypass** and **Subscriptions** directly. A new installation offers
+**Add a connection**.
+
+Search by profile, server, transport or visible address. Address and transport
+matches show individual endpoints. The default order follows the provider.
+Sorting by name or measured latency affects groups within each profile. The
+latency shown for a group is for the first endpoint, which a click selects.
+The server line shows the real transport and security of the selected node.
+Expand a group to pin a specific server with the star. Pinned servers also
+appear under Favorites. **Filters** can combine favorites, available servers
+and a transport. Filters show individual nodes. **Available only** uses
+successful results from the latest **Check all**. It never starts a test.
+After a complete check, each group shows how many members passed. Latency
+colors change above 80, 150 and 250 ms. **Cancel** stops a running check and
+keeps results already received. Search, filters, sorting, expansion and latency
+results are temporary. The traffic graph draws from left to right, then scrolls
+through the last minute. Closing the page pauses drawing. The panel continues
+to count traffic, so reopening the page shows the current session.
+
+CLI failures, including failed tunnel checks, show a localized summary.
+**Details** expands a sanitized, length-limited copy of the command's
+error output when present. Details are
+plain text and are not translated or persisted. The **Check all** command and
+its temporary probe processes stop on cancellation.
+
+Open `lunar-settings vpn [section]`. Each action takes effect independently of
+the editor's appearance draft. The sections are:
+
+- `general`: show tunnel rates, show addresses or group same-name servers.
+  All three default to on. Hiding rates affects the compact card only.
+  Hiding addresses affects endpoint labels and
+  search; provider-supplied names may still contain addresses.
+- `subscriptions`: select **Add a connection** and enter a VLESS link or
+  HTTPS URL. **Paste** reads the clipboard only when pressed. HTTPS imports
+  accept an optional local name (up to 80 printable characters). Expand
+  **Subscription actions** to rename, refresh or remove a subscription.
+  Renaming changes the existing `name` field only. To restore the original
+  default name, enter the provider hostname. Expand the server count to
+  remove individual entries. Confirm removal in
+  the dialog. Refreshing can restore provider entries. Removal does not
+  stop Xray or erase the active runtime configuration.
+- `bypass`: edit IPv4 and domain lists. Use **Installed applications** to
+  search the desktop menu by name or command. Review the selected command
+  and click **Add application** to save a snapshot. Re-add the launcher if
+  its command changes. The picker skips hidden and terminal apps, launchers
+  requiring a working directory and commands it cannot represent safely.
+  You can also enter a trusted `Name|executable arguments` manually.
+  Commands use whitespace-separated arguments;
+  shell syntax, quoting and paths with spaces are unsupported. `#` starts a
+  comment in existing lists. Removal matches the value before the comment.
+  Apps are saved to `~/.config/vpn-bypass/apps.txt`.
+  **Run** launches through `novpn`; quit existing instances first. Removing
+  an entry does not change already running processes. Rules are blocked
+  while the kill switch is active.
+- `security`: confirm changes to encryption and the kill switch separately.
+- `statistics`: see the last minute of traffic, elapsed observation time,
+  totals, current, average and peak download and upload rates. Optionally
+  save [daily totals](#traffic-statistics) and compare today, the last seven
+  days or the last 30 days.
+- `diagnostics`: view the service state, installed Xray version, configured TUN
+  name and whether its interface exists, the last explicit tunnel check time
+  and result in this client, the server count, and saved bypass rules.
+  The list comes from `vpn-bypass list`. It does not verify installed
+  firewall rules or running applications. The kill switch blocks bypass
+  traffic even when entries are saved. Click **Check tunnel** to run
+  `xray-servers probe` and check HTTPS through the active TUN without changing
+  it. Errors before the HTTPS check leave its previous result intact. The
+  last-check label is historical and does not prove current connectivity.
+
+The existing profile store now accepts an optional `interface` object
+(`showTraffic`, `showEndpoints`, `groupServers`) and an optional `favorites`
+array of node IDs per profile. No migration is needed. Restore the defaults by
+turning on each display option and unpinning servers. A missing provider node
+can regain its star on refresh if its ID returns; explicit removal clears it.
+These settings share the profile store's locking and encryption. They stay
+out of `lunar/settings.json` and appearance exports.
+
+## Traffic statistics
+
+The Lunar panel starts one `xray-servers traffic watch` child for all screens
+when the VPN CLI is installed. It reads Linux RX and TX byte counters from
+the configured Xray TUN once a second. This includes all traffic through
+that device and excludes bypass traffic. Sampling needs no subscription,
+keyring access, network request or system helper change. It does not check
+tunnel health. The graph interpolates between measurements; peaks are based
+on measured intervals.
+
+The private `$XDG_RUNTIME_DIR/lunar-vpn-traffic.json` snapshot contains only
+recent rates, counters, elapsed time, sample time and save status. The session
+starts with the first observed counters. It restarts on a panel process restart,
+runtime configuration replacement, TUN replacement, counter reset or loss of
+the interface. A missing panel or unavailable counters leave the live graph
+unavailable. Settings can still show saved days.
+
+**Save daily totals for 30 days** is off by default. Enable it under
+**Lunar Settings → VPN → Statistics** (`lunar-settings vpn statistics`).
+Only subsequent daily totals are saved to
+`$XDG_STATE_HOME/lunar-vpn/traffic.json` (default `~/.local/state/lunar-vpn/traffic.json`,
+mode 0600). Its `days` map uses local dates, received bytes (`rx`), sent bytes
+(`tx`) and observed milliseconds (`ms`). These aggregates are separate from
+encrypted profiles. They contain no server identifiers, addresses or browsing
+history. No migration is required.
+
+Intervals count toward the date of the later reading. Totals update about
+every 15 seconds and on observed disconnect. An abrupt exit can lose the last
+batch. Check file permissions if saving fails. Only time observed by the
+running panel counts. **Clear daily totals** resets the archive and continues
+recording. Turning saving off deletes the archive after confirmation. Neither
+action interrupts the session. CLI equivalents are `xray-servers traffic on`,
+`traffic reset` and `traffic off`, without confirmation.
+
 ## Install or upgrade
+
+From **0.5.2** (`07b0cf5`), relink the `quickshell` and `vpn` packages
+as in step 2 to include all new QML files. No system helper update, new
+dependency or Xray restart is required for this UI upgrade.
 
 1. Install a recent Xray with TUN support, `/usr/bin/xray` and `xray.service`
    with `CAP_NET_ADMIN` (e.g. `xray-bin` on Arch). Lunar uses systemd, sudo,
@@ -21,14 +151,15 @@ installation, upgrades and firewall changes. Keep a local terminal available.
    missing and preserves an existing one. Older templates may contain an old
    provider's settings. Only use a trusted template. Review local routing,
    inbound listeners and logging before applying a server.
-5. Add a VLESS link or an HTTPS subscription. Click a server to apply it.
+5. Add a VLESS link or an HTTPS subscription in **Lunar Settings → VPN →
+   Subscriptions**. Click a server in **Control Center → VPN** to apply it.
    Servers with the same display name in a subscription are grouped; clicking
    the group applies its first server, and the arrow shows the individual
    endpoints. Installing the patch alone does not rewrite `config.json` or
    change the current tunnel.
 6. On an upgrade from 0.5.1, rerun `./install.sh vpn quickshell`, then
    `sudo ./vpn-system/install-system.sh`, then `sudo systemctl restart xray.service`
-   if the unit does not come up. Reapply the selected server in VPN settings
+   if the unit does not come up. Reapply the selected server in Control Center
    so the regenerated `config.json` uses the current runtime template logic
    and drops duplicate DNS rules.
 
@@ -52,10 +183,10 @@ name. Lunar keeps them as separate nodes (their IDs differ) and groups identical
 names within one subscription in the UI. A group shows its server count; after
 expanding, each child shows its endpoint and short ID. Clicking the group applies
 the first node in provider order and clicking a child applies that node. Group
-expansion is in-memory UI state only (`VpnPage.qml`), not persisted in
+expansion is in-memory UI state only (`VpnServers.qml`), not persisted in
 `settings.json` or profile files. Do not deduplicate by display name or endpoint alone: entries can differ
-by credentials, transport or server role. `xray-servers remove` and right-click
-remain the explicit ways to remove a node.
+by credentials, transport or server role. Use `xray-servers remove` or the
+Subscriptions section to remove a node.
 
 Unprivileged Xray service setup requires the installed drop-in to provide
 `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE` and a matching
@@ -88,8 +219,9 @@ The check and speed buttons contact Cloudflare using temporary proxy processes.
 ## Kill switch
 
 **Off by default.** Apply an IPv4 literal server on a port other than 53 or
-853 with the default `xray0` interface. Click **Kill switch** twice within
-eight seconds. `xray-servers lock on`, `lock status` and `lock off` provide
+853 with the default `xray0` interface. In **Security**, choose **Enable kill
+switch** and confirm. To unlock quickly in Control Center choose **Disable**
+and **Confirm** within eight seconds. `xray-servers lock on`, `lock status` and `lock off` provide
 the same actions without a confirmation step.
 
 The dedicated `inet lunar_vpn_lock` nftables output chain drops direct
@@ -110,7 +242,7 @@ VPN helpers. Unstowing the user package leaves system services and rules in plac
 
 ## Profile encryption
 
-Click **Encrypt profiles** twice or run `xray-servers protect on`. Lunar
+In **Security**, click **Encrypt profiles** and confirm, or run `xray-servers protect on`. Lunar
 atomically replaces `~/.config/xray/servers.json` with a version 2 envelope
 containing `keyId` and a Fernet token (`encrypted`). The random key is stored
 in Secret Service and verified before replacement. If the keyring is locked,
@@ -126,33 +258,166 @@ legacy subscription files, clipboard history and journal entries are outside
 the migration. Review those separately. The legacy subscription downloader
 still writes a plaintext cache when explicitly invoked.
 
+## Design for future VPN controls
+
+The 0.5.3 design work covers the following proposals. Implementation is
+deferred. Version 0.5.3 has no dedicated panel widget, VPN notifications,
+background HTTPS checks or automatic server changes.
+
+### Panel widget and quick actions
+
+- Offer the widget under **VPN → General**, off by default. Hide it when
+  the CLI is missing. Place it next to the existing Control Center button
+  without rewriting saved nine-widget layouts. Keep one status observer in
+  the shell for all screens. Reuse the traffic snapshot for optional rates.
+- Show a labeled icon for unknown, stopped, starting, running, failed or
+  network blocked. Give blocked status priority. A recent HTTPS result has
+  its own timestamp and expires after 60 seconds or a service or node change.
+  Traffic counters and systemd state alone cannot establish tunnel health.
+- Hover or keyboard focus shows a compact summary. Click or Enter opens a
+  menu on the focused screen; Escape closes it. Offer Connect/Disconnect,
+  Check tunnel, server selection in Control Center and a link to Diagnostics.
+  Opening or hovering must never start a connection, fetch a subscription,
+  prompt for a key or probe the network. Disable conflicting actions while
+  a command runs. Keep emergency unlock behind its existing confirmation.
+- Make desktop notifications independently optional and off by default.
+  Send one localized notice per transition to blocked, persistent failure,
+  recovery or successful failover. Suppress startup and duplicate events
+  across screens. Link to Diagnostics and omit addresses, profile names,
+  command output and credentials. A missing notification service must not
+  affect connectivity.
+
+### Automatic checks and recovery
+
+1. Require separate opt-ins for checks, reconnection and failover. Explain
+   the Cloudflare request and host-wide effect before enabling them.
+   Recovery requires checks; failover also requires reconnection and an
+   explicit ordered list of trusted profile and node IDs. Favorites alone
+   never authorize a switch. Keep that list in the protected profile store
+   when encryption is enabled and out of appearance exports.
+2. Use a single scheduler in the shell. Arm it only for a user-started
+   connection. While Xray is active, run at most one TUN-bound HTTPS check
+   per minute. Count only completed negative results for the same node.
+   Clear the count on success, a node change or resume from sleep. Pause on
+   an unavailable network, unknown service state or a conflicting operation.
+3. After three consecutive failures, report degraded connectivity. With
+   recovery enabled, retry the same node once through the existing validated
+   apply, probe and rollback path. If that fails with a successful rollback,
+   try at most one approved alternative per minute, in order, once each.
+   Recheck manual intent and the current node under the writer lock before
+   acting. Skip missing or incompatible nodes. Never relax the kill switch,
+   refresh subscriptions or fall back to a direct network request.
+4. Stop on manual disconnect or selection, disabled checks, shell exit,
+   locked profiles, failed rollback or exhausted candidates. Cancel pending
+   work without interrupting an apply transaction. Require an explicit user
+   action to resume after a failed recovery. Reset clears consent and the
+   candidate list without changing the running tunnel.
+
+Before enabling these features, use a fake clock and command stubs to test
+multiple displays, hover and keyboard access, duplicate events, interrupted
+checks, manual disconnect during backoff, rollback and exhaustion. Verify
+that default settings produce no new network requests or service changes.
+
 ## Development handoff
 
 This section is for the next agent working in the checkout. Keep it in English
 and keep personal provider data outside the repository.
 
-### Current state
+### 0.5.3 closeout (2026-12-23)
 
-- v0.5.2 builds on v0.5.1 (`a7dd0df`) with the VPN security and grouping
-  changes. Packaging and publication require separate approval.
+- Development is closed locally on top of 0.5.2 (`07b0cf5`). The patch
+  includes the compact VPN client, six Settings sections, monitoring,
+  diagnostics, CLI changes, tests, seven new QML files and eight new SVGs.
+  Packaging, tagging and publication are separate actions requiring explicit
+  approval. Do not push.
+- Read `AGENTS.md`, `docs/lunar-settings.md` and the [roadmap](TODO.md#v053--vpn-experience).
+  Check `git status --short`, `git diff` and `git diff --cached` before editing.
+- This checkout is live via individual Stow symlinks. An unlinked
+  `VpnNotice.qml` once caused a `VpnNotice is not a type` startup error.
+  The component is now inline in `controlcenter/VpnPage.qml` and
+  `settings/VpnSettingsPage.qml`.
+  **Do not add new QML files without either arranging a relink or keeping the
+  component in an already-linked file.** Tests copy the whole `quickshell`
+  tree, so they cannot detect a missing live symlink. No system helper changes
+  are needed for 0.5.3. Editing linked files can reload the shell and discard
+  open drafts. Test a disposable copy before updating linked files. Do not
+  restow, restart services or alter the session as a test.
 - `docs/TODO.md` tracks the remaining live verification items. The user has
   installed the system helpers and confirmed that a real provider connection
   works after the two runtime fixes below. Do not inspect the user's live
   `~/.config/xray/config.json`, `servers.json`, subscription URL, links, UUIDs
   or keyring contents. Tests use synthetic nodes under temporary homes and
   isolated network namespaces.
-- Main implementation paths: `vpn/.local/lib/lunar-vpn/xray_core.py`,
-  `vpn/.local/bin/{xray-servers,vpn-bypass,lunar-vpn-subscription,xray-generate.py}`,
-  `vpn-system/{install-system.sh,sudoers-lunar-vpn,vpn-bypass-apply,vpn-bypass-dns-watch,lunar-vpn-lock,lunar-vpn-lock.nft}`,
-  `quickshell/.config/quickshell/lunar/controlcenter/VpnPage.qml`,
-  `tests/test_vpn.py` and `tests/test_settings.py::test_vpn_controls_offscreen`.
+
+### 0.5.3 implementation and UI decisions
+
+Paths below are relative to `quickshell/.config/quickshell/lunar/` unless
+otherwise noted. See [Quick controls and settings](#quick-controls-and-settings)
+for user-facing behavior, storage and defaults.
+
+- Keep Control Center compact. `controlcenter/VpnPage.qml` owns connection
+  actions, emergency unlock and tests. `VpnServers.qml` owns the searchable
+  list, sorting and favorites. `VpnTraffic.qml` shows current rates, session
+  totals, connection time, a 60-second graph and speed test results. The
+  graph is volatile; daily aggregates are opt-in.
+- Server rows have 12 px horizontal padding, a 16 px flag or
+  icon column and a 10 px gap. Nested rows add 16 px. Use `IconButton` and
+  `Impl.IconImage` with Lunar colors. Flags and emoji in provider names
+  remain data. New files under `icons/`: `alert`, `arrow-down`, `check`,
+  `chevron-right`, `close`, `refresh`, `star`, `star-filled` (all `.svg`).
+- `quickshell/.local/bin/lunar-settings` (repository root), `settings.qml`
+  and `settings/SettingsWindow.qml` route deep links. `settings/VpnSettingsPage.qml`
+  owns six sections, with `VpnProfiles.qml`, `VpnBypass.qml` and
+  `VpnConfirmation.qml` alongside it. Keep VPN changes independent of
+  appearance Apply/Cancel, including when opening an existing draft via IPC.
+- `services/VpnService.qml` is registered in `services/qmldir`. Each client
+  has its own instance. It uses `xray-servers list --json` and file metadata
+  for updates. Keep secret input on stdin and provider data out of translation
+  keys. Opening a page must never fetch subscriptions or start a tunnel.
+  `detail` and `listDetail` hold sanitized CLI stderr for expandable notice
+  details. `lastCheck` records the last completed probe or restart-and-check
+  in memory. A failed `probe` or `apply --restart` with a known HTTPS outcome
+  returns `{"check":"passed"}` or `{"check":"failed"}` on stdout in addition
+  to the error on stderr. A failure before the check has no outcome. Keep
+  historical results separate from the current node's status after rollback.
+  `diagnostic` is refreshed only when `manageDiagnostics` is active.
+  The `VpnNotice` component is inline in both clients, not a separate QML file,
+  because the live tree links files individually.
+- Tunnel check results are transient client state, keyed to the active node and
+  valid for 60 seconds. They clear on page exit, a service stop or a node
+  change. `VpnPage.qml` keeps failed switch details for a retry and never
+  changes the displayed node until the backend commits it. Latency keys include
+  the profile ID. Server filters produce individual rows; only the unfiltered
+  list retains display-name groups. `VpnBypass.qml` reads
+  `DesktopEntries.applications` on demand and filters out launchers that
+  `Name|command` cannot represent safely.
+- `shell.qml` owns one `xray-servers traffic watch` process. Both clients
+  display its private runtime snapshot via `controlcenter/VpnTraffic.qml`.
+  `components/Spark.qml` draws both VPN and monitor histories. Keep one
+  outgoing sample for interpolation and stop animation on hidden pages.
+  See [traffic statistics](#traffic-statistics) for optional storage and reset.
+  Both clients render localized notices,
+  retry and expandable details from `VpnService.detail` and `listDetail`.
+- Backend paths from the repository root: `vpn/.local/lib/lunar-vpn/xray_core.py`
+  and `vpn/.local/bin/{xray-servers,vpn-bypass}`. Commands include
+  `favorite`, `interface`, `probe`, `diagnostics`, `rename`, `add-app` and
+  `rm-app`. `xray-servers diagnostics` returns the Xray version, configured TUN
+  name and whether `/sys/class/net/<name>` exists. `xray-servers check` installs
+  SIGTERM/SIGINT handlers, passes a cancellation event to `core.check_nodes`
+  and stops temporary Xray/curl process groups. `rename PROFILE` reads the new
+  label from stdin. `import-sub --stdin-name` reads a URL and label on separate
+  lines. The privileged helpers in `vpn-system/` are unchanged since 0.5.2.
 - The UI groups nodes only inside each profile by exact trimmed display name.
   A group click calls `VpnPage.activateRow` with the first node; the arrow calls
   `toggleGroup`; a child click applies that exact node. Keep this interaction
   covered when editing the page. Do not group across subscriptions or remove
-  provider nodes implicitly.
+  provider nodes implicitly. Match latency results by profile and node. If the
+  same node exists in multiple profiles, prefer the saved profile only when
+  the node matches the runtime configuration. `vpn-bypass` edits existing
+  list lines through a temporary file, preserving comments on no-op additions
+  and stripping inline comments when matching removals.
 
-### What was found during live testing
+### What was found during 0.5.2 live testing
 
 1. The base unit was overridden to run as the desktop user without ambient
    `CAP_NET_ADMIN`; Xray could not create `xray0`. The installer drop-in now
@@ -170,15 +435,30 @@ and keep personal provider data outside the repository.
    parser kept only one VLESS outbound per provider config, while 0.5.2 extracts
    all individual nodes using the local template for security.
 
-### Remaining work and checks
+### Verification and follow-up
 
+- The staged code passed all 139 tests in a disposable checkout. Qt 6
+  `qmllint` reported six existing warnings in `shell.qml` and no new ones.
+  `bash -n`, `git diff --check`, desktop entry validation and `visudo -cf`
+  on a temporary rendered file passed. Earlier offscreen snapshots at 360
+  and 520 logical pixels used synthetic data in Russian.
+- **Still open:** in a disposable desktop session with a real provider,
+  confirm the final layout, watch the graph through a close and reopen,
+  cancel **Check all** and verify partial results and probe cleanup. Check
+  failure details in both clients and compare Diagnostics with the service,
+  TUN and saved rules. Do not use the maintainer's live session for these tests.
+- Track [future implementation](TODO.md#vpn-follow-up) separately. The
+  [widget and automation proposals](#design-for-future-vpn-controls) are
+  design work only. App bypass still requires `novpn`; DNS policy is
+  configured outside the UI.
+- For a focused rerun use `TMPDIR=/tmp/opencode PYTHONDONTWRITEBYTECODE=1 pytest -q tests/test_vpn.py tests/test_settings.py -k vpn`.
+  The editor tests use `tests/qml/Probe.qml` and command stubs. Preserve
+  coverage of group expansion, connection rollback, favorite and speed
+  controls, masked imports, confirmations, missing CLI and IPC navigation.
 - Keep profile encryption opt-in and off by default; live keyring unlock and
   kill-switch toggling still need a maintainer test on a disposable session.
 - Preserve the documented Kill Switch recovery commands before testing. Never
   enable it or change firewall/routing rules on the live machine as a test.
 - Run `TMPDIR=/tmp/opencode PYTHONDONTWRITEBYTECODE=1 pytest -q`,
   `git diff --check`, `qmllint` on edited QML, `bash -n` on edited shell
-  scripts, and `visudo -cf` on a temporary rendered sudoers file. The last
-  verified run was 125 passing tests. There is no `ruff` executable installed.
-- Preserve unrelated uncommitted changes if the maintainer asks for a focused
-  follow-up; inspect `git status --short` and `git diff` first. No push is allowed.
+  scripts, and `visudo -cf` on a temporary rendered sudoers file.
