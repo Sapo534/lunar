@@ -131,12 +131,27 @@ Future implementation, with no target version assigned:
 - [ ] Implement automatic checks, reconnection and failover with separate opt-ins.
 - [ ] Evaluate privacy mode, a DNS editor and further app bypass improvements.
 
-## v0.6 — Personalization+
+## v0.6.0 — Personalization+
 
 - [ ] Save and switch between named appearance profiles and built-in presets.
 - [ ] Export a portable profile to one file. Validate and preview it on import.
 - [ ] Let maintainers ship an exported profile as the default for new installs.
 - [ ] Generate a palette from a wallpaper and let users edit it before applying.
+
+### Clipboard History
+
+See the [interaction and storage design](lunar-settings.md#clipboard-history-v060).
+
+- [ ] Configure history capacity and exclusions in Lunar Settings. Apply
+      exclusions before saving text, images or metadata.
+- [ ] Mask potentially sensitive entries with slowly drifting, blinking dots
+      in theme colors. First activation reveals the tile; the next copies it.
+- [ ] Show text and image previews in a responsive Pinterest-style masonry
+      layout. Offer a separate Images tab as a display preference.
+- [ ] Record capture times. Group history by local day and subdivide today by hour.
+- [ ] Add sorting and filters alongside search in the history popup.
+- [ ] Test privacy, retention, image copying, date boundaries and keyboard
+      navigation with synthetic history and an isolated clipboard.
 
 ## v0.7 — Keybindings
 

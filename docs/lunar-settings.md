@@ -349,7 +349,7 @@ UI; native generation runs only when saving through Lunar.
 The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
-### Portable appearance profiles (v0.6)
+### Portable appearance profiles (v0.6.0)
 
 Export only visual settings. Exclude hardware rules, monitor identifiers,
 absolute home paths, shortcuts and startup commands. On import, validate the
@@ -362,6 +362,54 @@ an exported preset to the repository as the default for new installs. Upgrades
 must preserve the user's selected profile and local overrides. A palette
 generated from a wallpaper should open in the existing palette editor for
 review.
+
+### Clipboard History (v0.6.0)
+
+Keep the panel button and `Super+Shift+V` as entry points. Today, Hyprland
+starts separate `wl-paste` watchers for text and images with a shared
+`cliphist` limit of 50 entries. `bar/ClipboardPopup.qml` currently reads
+only the numeric ID and preview from `cliphist list`.
+
+**Lunar Settings → Clipboard History**
+
+- Make the maximum entry count configurable, keeping 50 as the default.
+  Explain how many older entries a smaller limit would discard and confirm
+  before pruning. Reset restores preferences without clearing history.
+- Let users exclude content by type, sensitivity or text pattern. Check
+  exclusions before storing an entry, thumbnail or timestamp. Apply the same
+  rules to both watchers. Changes affect future captures; explain that
+  existing entries remain until removed or expired.
+- Configure masking independently of exclusions. Offer image previews
+  alongside text or in a separate **Images** tab. Changing the view must
+  preserve stored entries. Keep history and private rules out of appearance
+  profile exports.
+
+**History popup**
+
+- Use a responsive Pinterest-style masonry grid with variable-height tiles.
+  Preserve image aspect ratios, load visible thumbnails on demand and copy
+  the original data. Keep search, sort order (newest or oldest first) and
+  filters (type, date and sensitivity) available in the popup.
+- Group tiles under local calendar dates. Split **Today** into hourly
+  sections. Recompute groups at midnight and on reopening. Record capture
+  time when storing an entry; never infer it from the ID. Put older entries
+  without timestamps under **Unknown date**. Keep metadata in sync with
+  deduplication, eviction, deletion and clearing.
+- Cover potentially sensitive previews with opaque spoilers made of
+  theme-colored dots that drift slowly in random directions and blink at
+  irregular intervals. Stop animation offscreen and use static dots for
+  reduced motion. The first click or Enter reveals only that tile without
+  copying. A second activation of the same visible entry copies it. Ordinary
+  tiles copy on the first activation. Mask again on close or a view change.
+- Explain that detection can miss sensitive data and masking protects only
+  the preview. Keep hidden values out of search matches, tooltips and
+  accessibility labels. Never log clipboard contents.
+
+Test with synthetic text and images, a private history database and a stub
+clipboard. Verify excluded entries leave no artifacts, masked items require
+two distinct activations, and tab changes, sorting and tile reuse cannot
+reveal or copy another entry. Cover midnight, missing dates, limit changes
+and keyboard navigation in both languages.
 
 ### Shortcuts and system settings (v0.7–v0.8)
 
