@@ -39,7 +39,7 @@ Scope {
                 dirty: !!Preferences.draft, pending: !!Preferences.pending,
                 conflict: Preferences.conflict, error: Preferences.error, warning: Preferences.warning,
                 hyprlandEnabled: Preferences.hyprland.enabled === true,
-                theme: Theme.mode, accent: Theme.colors.accent, language: I18n.language,
+                theme: Theme.mode, accent: Theme.colors.accent, colors: Theme.colors, language: I18n.language,
                 panel: Preferences.panel, previewing: Preferences.previewing,
                 selectedProfile: Preferences.appearanceProfiles.selected,
                 transferMessage: probe.editorWindow?.testAppearance.testTransfer.message,

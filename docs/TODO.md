@@ -137,7 +137,7 @@ Future implementation, with no target version assigned:
 - [x] [Export a portable profile](lunar-settings.md#profile-import-and-export) to one file. Validate and preview it on import.
 - [ ] Verify profile transfer on a second physical machine with different
       displays, fonts and cursor themes. Automated tests use isolated homes.
-- [ ] Let maintainers ship an exported profile as the default for new installs.
+- [x] Let maintainers ship an exported profile as the [default for new installs](lunar-settings.md#default-profile-for-new-installations).
 - [ ] Generate a palette from a wallpaper and let users edit it before applying.
 
 ### Clipboard History

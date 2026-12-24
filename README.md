@@ -44,7 +44,8 @@ and select **Keep** within 15 seconds. A separate process restores the previous
 layout on timeout or editor exit. HDR and VRR on physical monitors with
 different refresh rates still need testing.
 
-Desktop integrations start disabled. Lunar automatically reloads Hyprland
+Desktop integrations start disabled unless a maintainer ships overrides in
+the default profile. Lunar automatically reloads Hyprland
 when window rules or animations change, leaving monitor modes alone.
 Cursor changes apply immediately in Hyprland. Some applications need a restart.
 Reload Dunst (`dunstctl reload`), reopen Kitty or launch Wofi with the Lunar
@@ -76,6 +77,10 @@ with `sudo pacman -S --needed`, then links the selected packages with GNU
 Stow. Keep the checkout in place. Start a new Hyprland session after a full
 install and ensure `~/.local/bin` is on your `PATH`. The installer leaves
 network manager selection and system service activation to you.
+
+**Maintainers:** To [set a default appearance for new installations](docs/lunar-settings.md#default-profile-for-new-installations),
+place a reviewed Lunar profile export at `defaults/appearance.json`. This file
+is optional. Updates keep existing settings and profiles.
 
 ### Keeping an existing Hyprland setup
 

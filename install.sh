@@ -169,6 +169,32 @@ for pkg in "${targets[@]}"; do plan_package "$pkg"; done
 if "$deps"; then install_dependencies; fi
 log "Link into $HOME: ${targets[*]}"
 for rel in "${!conflicts[@]}"; do log "Back up: $HOME/$rel"; done
+
+# Check before Stow creates the links. An older install may never have saved
+# settings, and a legacy theme or hardware.lua is already a personal setup.
+seed=false
+profile="$root/defaults/appearance.json"
+if [[ ${selected[quickshell]:-} && ( -e $profile || -L $profile ) ]]; then
+  config="${XDG_CONFIG_HOME:-$HOME/.config}"
+  [[ $config == /* ]] || die "Expected an absolute XDG_CONFIG_HOME."
+  seed=true
+  for existing in "$HOME/.config/quickshell/lunar" "$HOME/.local/bin/lunar-settings" "$config/lunar"; do
+    if [[ -e $existing || -L $existing ]]; then seed=false; break; fi
+  done
+  if "$seed"; then
+    log "Initialize Lunar appearance from $profile"
+    if command -v python >/dev/null; then
+      python -B "$root/defaults/install.py" --check
+    elif "$dry_run"; then
+      log "Python is required to validate the default profile."
+    else
+      die "Python is required to install the default profile."
+    fi
+  else
+    log "Keep existing Lunar setup; skipping default profile."
+  fi
+fi
+
 if "$dry_run"; then
   if (( ${#conflicts[@]} == 0 )) && command -v stow >/dev/null; then
     run_stow --restow
@@ -199,6 +225,10 @@ fi
 
 run_stow --restow
 trap - EXIT
+if "$seed"; then
+  python -B "$root/defaults/install.py" --install ||
+    die "Packages linked, but the default profile was not applied. Import it in Lunar Settings to retry."
+fi
 log "Installation complete."
 if [[ ${selected[quickshell]:-} ]]; then
   log "Open Lunar Settings with $HOME/.local/bin/lunar-settings."

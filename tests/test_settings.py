@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -198,6 +199,31 @@ def test_preview_cancel_apply_and_restart(desktop: Desktop) -> None:
         shell.expect(theme="user", accent="#abcdef")
         shell.call("change", '{"theme":"light"}')
         editor.expect(theme="light", dirty=False)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "user"])
+def test_installed_profile_in_editor(desktop: Desktop, theme: str) -> None:
+    installer = runpy.run_path(str(ROOT / "defaults/install.py"))
+    settings = {
+        "theme": theme, "panel": {"edge": "bottom"}, "animations": {}, "hyprland": {},
+        "toolkits": {"fontSize": 12, "font": "Sans Serif"}, "notifications": {},
+    }
+    if theme == "user":
+        settings["palette"] = {role: "#AbC123" for role in reversed(installer["lunar_apply"].ROLES)}
+        colors = {role: "#abc123" for role in settings["palette"]}
+    else:
+        colors = installer["BUILTINS"][theme]
+    desktop.settings.parent.rmdir()
+    installer["install"]({"name": "Example", "settings": settings}, desktop.config)
+    original = desktop.settings.read_bytes()
+    with desktop.run() as editor:
+        editor.expect(selectedProfile="user:Example", theme=theme, colors=colors,
+                      panel={"edge": "bottom"}, dirty=False)
+        assert editor.call("hasText", "Profile: Example") == "true"
+        editor.select("Appearance profile", 0)
+        editor.click("Cancel")
+        editor.expect(selectedProfile="user:Example", theme=theme, dirty=False)
+    assert desktop.settings.read_bytes() == original
 
 
 def test_appearance_profiles_preview_save_and_switch(desktop: Desktop) -> None:

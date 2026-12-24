@@ -181,9 +181,45 @@ Lunar release number. To share the original snapshot of a modified profile,
 select it again before exporting. Review the profile and resource names
 before sharing the file.
 
+### Default profile for new installations
+
+Maintainers can copy one reviewed [export](#profile-import-and-export) to
+`defaults/appearance.json` at the repository root. The [example](#example-profile)
+works as is. Keep private exports elsewhere. Without this optional file,
+installation keeps the built-in defaults and creates no preferences.
+
+Run `./install.sh --dry-run quickshell` to see whether initialization would
+run. With Python available, the dry run validates the profile and checks for
+destination conflicts. A real install checks again before linking. The
+installer skips initialization if the Lunar shell directory, launcher or
+`$XDG_CONFIG_HOME/lunar` (default `~/.config/lunar`) already exists, including
+an empty directory or dangling link. This preserves legacy `theme.json`,
+`hardware.lua`, selected profiles and edits even on upgrades that have never
+saved preferences. Direct Stow commands and other packages skip this step.
+
+After Stow succeeds, the installer creates a private settings directory and
+saves a selected, editable copy under `appearanceProfiles` along with the
+active appearance. It uses the normal writer without requesting a live
+Hyprland reload or cursor change. Review any enabled window effects, animation,
+cursor or Dunst overrides before shipping. Lua overrides require Hyprland for
+validation. Start a new session to use them. Application and toolkit sync
+remain off. Missing icon and cursor themes use local defaults. Font detection
+uses `fc-list` from Fontconfig; if unavailable or unsuccessful, named fonts
+and their sizes fall back to local defaults. No new required dependency,
+preference key or migration is needed.
+
+Invalid profiles, linked configuration roots, destinations inside the
+checkout and conflicting Dunst overrides stop initialization. If writing fails
+after linking, the packages stay linked. Resolve the cause and use **Import
+profile** in Lunar Settings to retry. Updating or deleting the repository file
+does not change installed copies. To reset, switch to another appearance,
+disable any unwanted overrides, remove the personal profile and apply.
+Uninstalling keeps the user's settings.
+
 ## Desktop integrations
 
-All integrations start disabled. Upgrading from v0.1 or v0.2 requires no conversion:
+Without a [default profile](#default-profile-for-new-installations), all
+integrations start disabled. Upgrading from v0.1 or v0.2 requires no conversion:
 rerun the installer with the same package selection to link the new files.
 The **Windows** page previews geometry and opacity locally. Enable management
 to edit the controls. Active and inactive borders follow the accent and border
@@ -474,10 +510,6 @@ QML. Render only owned files and give each integration an opt-out.
 Verify [profile transfer](#profile-import-and-export) on a second physical
 machine with different displays and fonts.
 
-Keep personal profiles outside the checkout. A maintainer can explicitly add
-an exported preset to the repository as the default for new installs. Upgrades
-must preserve the user's selected profile and local overrides.
-
 A palette generated from a wallpaper should open in the existing palette
 editor for review.
 
@@ -562,6 +594,10 @@ both languages, narrow and wide layouts, staged changes, disconnects, invalid
 input, concurrent edits, retries, integration switches, profile selection,
 updates, removal and two simulated displays. Profile transfers run between
 disposable homes with different resource catalogs and display assignments.
+The installer tests use a private checkout with an optional default profile.
+The editor tests check its initial selection and compare the offline writer's
+light and dark palettes in `defaults/install.py` with `Theme.qml`. Keep those
+values in sync when changing a built-in palette.
 `tests/test_appearance.py` checks profile validation, file replacement and
 rollback on failure.
 `tests/test_personalization.py` checks resource discovery, native output,
