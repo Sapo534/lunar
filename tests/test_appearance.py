@@ -62,6 +62,96 @@ def test_invalid_color_cannot_insert_config(config: Path) -> None:
     assert not (config / "kitty").exists()
 
 
+PROFILE = {
+    "theme": "user", "palette": COLORS, "panel": {"edge": "bottom"}, "hyprland": STYLE,
+    "animations": {"fade": {"duration": 250, "x1": 10, "x2": 30, "y1": 90, "y2": 100}},
+    "notifications": {"origin": "top-right", "width": 300, "radius": 4, "frame": 1},
+    "toolkits": {"font": "Example Sans", "fontSize": 12, "icons": "Example Icons"},
+}
+COLLECTION = {"version": 1, "selected": "user:Test", "items": [{"name": "Test", "settings": PROFILE}]}
+PORTABLE = {"format": "lunar-appearance", "version": 1, "name": "Lunar", "settings": PROFILE}
+
+
+def test_portable_file_round_trip_and_protected_destinations(config: Path) -> None:
+    path = config / "profile.json"
+    backend.export_profile(path, "Lunar", PROFILE)
+    assert backend.read_profile(path) == PORTABLE
+    assert path.stat().st_mode & 0o777 == 0o600
+    backend.export_profile(path, "Updated", PROFILE)
+    assert backend.read_profile(path)["name"] == "Updated"
+    link = config / "link.json"
+    link.symlink_to(path)
+    with pytest.raises(ValueError):
+        backend.read_profile(link)
+    with pytest.raises(FileExistsError):
+        backend.export_profile(link, "Test", PROFILE)
+    assert link.is_symlink() and backend.read_profile(path)["name"] == "Updated"
+    settings = config / "lunar/settings.json"
+    request = {"action": "export", "path": str(settings), "name": "Test", "settings": PROFILE}
+    assert backend.transfer_profile(config, request) == 4
+    assert not settings.exists()
+    with pytest.raises(ValueError):
+        backend.export_profile(path, "Test", PROFILE | {"clipboard": {}})
+    assert backend.read_profile(path)["name"] == "Updated"
+
+
+@pytest.mark.parametrize("change", [
+    {"format": "other"}, {"version": 0}, {"version": True}, {"name": "/home/user/theme"},
+    {"settings": PROFILE | {"wallpapers": {}}}, {"settings": PROFILE | {"panel": {"edge": "left"}}},
+    {"items": []}, {"settings": PROFILE | {"toolkits": {"font": "/local/font"}}},
+    {"settings": PROFILE | {"animations": {"fade": {"duration": 100}}}},
+])
+def test_reject_invalid_portable_profile(config: Path, change: dict[str, object]) -> None:
+    path = config / "invalid.json"
+    path.write_text(json.dumps(PORTABLE | change))
+    with pytest.raises(ValueError):
+        backend.read_profile(path)
+
+
+def test_reject_duplicate_and_oversized_profile(config: Path) -> None:
+    path = config / "invalid.json"
+    valid = json.dumps(PORTABLE)
+    for data in (valid.replace('"edge":', '"edge":"top","edge":'), " " * backend.PROFILE_LIMIT + valid):
+        path.write_text(data)
+        with pytest.raises(ValueError):
+            backend.read_profile(path)
+
+
+def test_saving_profiles_does_not_activate_snapshots(config: Path) -> None:
+    backend.commit(config, None, {"appearanceProfiles": COLLECTION}, COLORS)
+    saved = config / "lunar/settings.json"
+    assert json.loads(saved.read_text()) == {"appearanceProfiles": COLLECTION}
+    assert set(saved.parent.iterdir()) == {saved, saved.parent / ".apply.lock"}
+    backend.commit(config, saved.read_text(), {"theme": "light"}, COLORS)
+    assert json.loads(saved.read_text())["appearanceProfiles"] == COLLECTION
+
+
+@pytest.mark.parametrize("change", [
+    {"version": 2}, {"version": True}, {"selected": "user:Missing"}, {"items": {}},
+    {"items": [{"name": " ", "settings": PROFILE}]},
+    {"items": [{"name": "Test", "settings": PROFILE}, {"name": "test", "settings": PROFILE}]},
+])
+def test_invalid_profile_collection(config: Path, change: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        backend.commit(config, None, {"appearanceProfiles": COLLECTION | change}, COLORS)
+    assert not (config / "lunar/settings.json").exists()
+
+
+@pytest.mark.parametrize("change", [
+    {"wallpapers": {}}, {"behavior": {}}, {"language": "en_US"}, {"sync": {}},
+    {"panel": {"order": []}}, {"panel": {"private": True}},
+    {"palette": COLORS | {"accent": "red"}}, {"theme": "light"},
+    {"toolkits": {"font": "/local/font"}}, {"toolkits": {"gtk": True}},
+    {"hyprland": STYLE | {"enabled": False, "border": 900}},
+    {"notifications": {"origin": "left"}}, {"animations": {"fade": {}}},
+])
+def test_invalid_profile_snapshot(config: Path, change: dict[str, object]) -> None:
+    profiles = COLLECTION | {"items": [{"name": "Test", "settings": PROFILE | change}]}
+    with pytest.raises(ValueError):
+        backend.commit(config, None, {"appearanceProfiles": profiles}, COLORS)
+    assert not (config / "lunar/settings.json").exists()
+
+
 def test_unmanaged_and_linked_files_are_preserved(config: Path) -> None:
     target = config / "kitty/lunar-colors.conf"
     target.parent.mkdir()

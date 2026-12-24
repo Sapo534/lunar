@@ -41,6 +41,10 @@ Scope {
                 hyprlandEnabled: Preferences.hyprland.enabled === true,
                 theme: Theme.mode, accent: Theme.colors.accent, language: I18n.language,
                 panel: Preferences.panel, previewing: Preferences.previewing,
+                selectedProfile: Preferences.appearanceProfiles.selected,
+                transferMessage: probe.editorWindow?.testAppearance.testTransfer.message,
+                importName: probe.editorWindow?.testAppearance.testTransfer.importName,
+                profileNames: Preferences.appearanceProfiles.items?.map(item => item.name),
                 panels: probe.panels.map(row => [row.atBottom, row.positions.center, row.positions.workspaces,
                                                   row.positions.player, row.positions.clock]),
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
@@ -74,6 +78,22 @@ Scope {
             probe.editorWindow.height = 640
         }
         function click(label: string): bool { return probe.button(probe.editorWindow.contentItem, label, true) }
+        function profileFile(action: string, url: string): void {
+            const page = probe.editorWindow.testAppearance
+            const dialog = action === "export" ? page.testSave : page.testOpen
+            dialog.selectedFile = url
+            dialog.accepted()
+        }
+        function enterName(value: string): bool {
+            function fill(item) {
+                if (item.visible && item.enabled && item.placeholderText === I18n.t("New profile name")) {
+                    item.text = value
+                    return true
+                }
+                return item.children.some(fill)
+            }
+            return fill(probe.editorWindow.contentItem)
+        }
         function hasText(label: string): bool {
             function contains(item) {
                 if (!item.visible) return false

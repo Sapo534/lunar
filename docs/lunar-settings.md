@@ -44,6 +44,8 @@ to read the error. Tunnel diagnostics work with locked profiles. An unavailable
 interface status or an unreadable bypass list can be retried with **Refresh**.
 The bypass list shows saved entries; it does not verify which rules are in effect.
 
+### Launching the editor
+
 Use Quickshell with Qt 6 (tested with Quickshell 0.3.2) and Python 3
 (standard library only). The installer includes `qt6-imageformats` for
 gallery previews and `qt6ct` for Qt 6 integration. Deploy the
@@ -54,12 +56,130 @@ The launcher calls the existing window via IPC or starts a single instance
 with `qs -n -p .../lunar/settings.qml`. Both QML entry points must be in
 the same directory because Quickshell scopes imports to the configuration root.
 
+### Appearance and palette
+
 Choose a theme under **Appearance**. In **Palette**, select a role, then
 enter a six-digit hexadecimal color or use the RGB sliders. Editing a color
 or resetting the palette selects Custom. **Language** includes a system
 default. **Apply** (`Ctrl+S`) saves the appearance and language draft. **Cancel**
 (`Esc`) or closing the window discards unapplied changes. [Displays](#displays)
 uses a separate draft and confirmation step.
+
+## Appearance profiles (v0.6.0 development)
+
+Profiles are available in the development checkout. The editor still displays
+0.5.4 in the sidebar.
+
+In **Appearance**, choose a profile below the theme tiles. **Nightfall** sets
+the dark theme and a top panel with workspace dots. **Daybreak** sets the
+light theme and a bottom panel with workspace names. Both presets keep the
+widget order, title format and custom palette. They cannot be overwritten.
+
+Enter a unique name under **Personal profiles** and choose **Save as new
+profile** to capture the current draft. A snapshot includes the theme, the
+active Custom palette (including legacy colors), full panel layout, window
+appearance, animations, notification style, fonts, icons and cursor settings.
+Language, window behavior, application palette sync, GTK and Qt sync switches,
+wallpapers, displays, cursor recovery data and private settings stay local.
+Selecting a profile replaces its visual fields in the draft. Save any edits
+you want to keep as a separate profile before switching.
+
+Editing after selection marks the profile as modified. Choose what to keep:
+
+| Action | Result |
+| --- | --- |
+| **Apply** | Save the current appearance and any staged profile changes. The selected snapshot stays unchanged unless you updated it. |
+| **Update profile → Apply** | Replace the selected personal snapshot with the current draft. |
+| **Save as new profile → Apply** | Keep the original snapshot and save the draft under a new name. |
+| Select the same profile again | Restore its visual settings in the draft. |
+| **Cancel** or close the editor | Discard all unapplied changes, including profile additions and removals. |
+
+**Remove profile** requires confirmation within eight seconds and keeps the
+current appearance. Apply to finish removal. Removing the last personal
+profile leaves the built-in presets available.
+
+This step adds no dependencies or migration. The optional `appearanceProfiles`
+object in `settings.json` has `version: 1`, `selected` (empty, `preset:nightfall`,
+`preset:daybreak` or `user:` followed by the name), and ordered `items` with
+`name` and `settings`. Names are trimmed, unique ignoring case, and limited to
+48 printable characters without angle brackets. The editor sends only the
+draft settings to the panel during preview. The writer checks changed
+collections, including inactive snapshots, before replacing any files. An
+unsupported version disables profile controls while other edits preserve the
+collection. If a manually edited snapshot fails validation, cancel and repair
+`appearanceProfiles` in `settings.json` before retrying.
+
+### Profile import and export
+
+Under **Appearance → Export profile**, choose a local `.json` file outside
+the checkout. Export writes the current appearance immediately, including
+unsaved visual edits. It uses the selected profile or preset name, or `Lunar`
+if none is selected. It leaves the draft and saved settings unchanged. Cancel
+does not delete exported files. Choose a new filename or confirm replacement
+of an existing valid Lunar profile. Other files are protected.
+
+To try a profile on a second machine:
+
+1. Save any local edits you want to keep. For an easy way back, save the
+   current appearance as a personal profile and click **Apply**.
+2. Choose **Appearance → Import profile** and open the exported file. Check
+   the proposed name, palette and missing resources. When names collide,
+   Lunar adds a suffix such as ` (2)`. **Dismiss** leaves the draft untouched.
+3. Choose **Preview profile** to add the new personal profile to the draft
+   and switch to it. Review the panel, window effects and desktop styles.
+   The running shell previews the theme and panel. Native files stay unchanged.
+4. Choose **Apply** to save the profile and active appearance together.
+   **Cancel** or closing the window discards the entire draft.
+
+To undo an applied import, switch back to another profile or restore your
+previous settings, and remove the imported profile if desired.
+
+Files contain the visual settings listed above, including the names of
+desktop resources. Install resources separately. If a font is unavailable,
+the preview and new profile keep the local font and size. Missing icon themes
+keep local icons. A missing Xcursor or Hyprcursor theme keeps the local
+cursor settings together. Language, application sync switches, wallpaper
+paths, monitor identifiers, hardware rules, commands, shortcuts, clipboard
+data, VPN settings and other profiles are excluded.
+
+The file is one UTF-8 JSON object with `format: "lunar-appearance"`, integer
+`version: 1`, `name` and `settings` (the same visual snapshot as a personal
+profile). Portable names cannot contain `/` or `\`. Only regular files up to
+64 KiB are accepted. Unknown or duplicate keys, invalid values, unsupported
+versions and symbolic links are rejected. Export stages the file on the same
+filesystem with mode 0600 and replaces the destination atomically. If a
+transfer fails, check the file, permissions and format and retry. No new
+dependency, persistent key or migration is required.
+
+#### Example profile
+
+This complete file uses the dark theme and workspace dots. Empty objects
+restore the defaults for those sections, so applying this example clears
+managed window effects, animation overrides, notification styling and desktop
+style choices. The existing GTK and Qt sync switches remain in effect.
+
+```json
+{
+  "format": "lunar-appearance",
+  "version": 1,
+  "name": "Evening",
+  "settings": {
+    "theme": "dark",
+    "panel": { "edge": "top", "indicator": "dots" },
+    "hyprland": {},
+    "animations": {},
+    "notifications": {},
+    "toolkits": {}
+  }
+}
+```
+
+All six fields under `settings` are required. For `"theme": "user"`, add
+`palette` with all ten [color roles](#boundaries-and-data-flow). Omit
+`palette` for `light` and `dark`. The file version is independent of the
+Lunar release number. To share the original snapshot of a modified profile,
+select it again before exporting. Review the profile and resource names
+before sharing the file.
 
 ## Desktop integrations
 
@@ -349,19 +469,17 @@ UI; native generation runs only when saving through Lunar.
 The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
-### Portable appearance profiles (v0.6.0)
+### Personalization (v0.6.0)
 
-Export only visual settings. Exclude hardware rules, monitor identifiers,
-absolute home paths, shortcuts and startup commands. On import, validate the
-profile version and values, report unavailable assets and show a draft before
-writing files. Test the same profile on a second machine with different
-displays and fonts.
+Verify [profile transfer](#profile-import-and-export) on a second physical
+machine with different displays and fonts.
 
 Keep personal profiles outside the checkout. A maintainer can explicitly add
 an exported preset to the repository as the default for new installs. Upgrades
-must preserve the user's selected profile and local overrides. A palette
-generated from a wallpaper should open in the existing palette editor for
-review.
+must preserve the user's selected profile and local overrides.
+
+A palette generated from a wallpaper should open in the existing palette
+editor for review.
 
 ### Clipboard History (v0.6.0)
 
@@ -441,8 +559,11 @@ installed. `tests/test_settings.py` copies the QML tree to a disposable home,
 inserts a test-only IPC probe, and runs the editor offscreen with a minimal
 preview receiver. No bar or desktop services are started. The tests cover
 both languages, narrow and wide layouts, staged changes, disconnects, invalid
-input, concurrent edits, retries, integration switches and two simulated displays.
-`tests/test_appearance.py` injects validation and replacement failures.
+input, concurrent edits, retries, integration switches, profile selection,
+updates, removal and two simulated displays. Profile transfers run between
+disposable homes with different resource catalogs and display assignments.
+`tests/test_appearance.py` checks profile validation, file replacement and
+rollback on failure.
 `tests/test_personalization.py` checks resource discovery, native output,
 input validation, offline images, personal files and reset. `tests/test_displays.py`
 checks discovery, validation, hotplug, rollback and persistence. The drag tests

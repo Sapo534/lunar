@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
 from typing import Any
 
 import personalization
+from discover import icon_themes
 from personalization import MARKER
 
 ROLES = ("background", "surface", "control", "border", "text", "muted",
@@ -47,13 +49,17 @@ def validate_colors(colors: dict[str, str]) -> None:
         raise ValueError("Invalid palette")
 
 
-def hyprland(style: dict[str, Any], colors: dict[str, str]) -> str:
+def validate_windows(style: dict[str, Any]) -> None:
     for key, (low, high) in RANGES.items():
         value = style.get(key)
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"Invalid {key}")
     if not all(type(style.get(key)) is bool for key in ("shadow", "blur")):
         raise ValueError("Invalid effect switch")
+
+
+def hyprland(style: dict[str, Any], colors: dict[str, str]) -> str:
+    validate_windows(style)
     return f"""-- {MARKER}
 hl.config({{
     general = {{
@@ -101,6 +107,152 @@ def notification_style(options: dict[str, Any]) -> str:
             raise ValueError(f"Invalid notification {key}")
     return (f"[global]\norigin = {origin}\nwidth = {options['width']}\n"
             f"corner_radius = {options['radius']}\nframe_width = {options['frame']}\n")
+
+
+def validate_profile(settings: dict[str, Any]) -> None:
+    """Validate a visual snapshot without reading local assets or applying it."""
+    fields = {"theme", "panel", "hyprland", "notifications", "animations", "toolkits"}
+    if not isinstance(settings, dict) or settings.get("theme") not in ("light", "dark", "user"):
+        raise ValueError("Invalid profile theme")
+    if settings["theme"] == "user":
+        fields.add("palette")
+        validate_colors(settings.get("palette", {}))
+        if set(settings["palette"]) != set(ROLES):
+            raise ValueError("Invalid profile palette")
+    if set(settings) != fields or not all(isinstance(settings[k], dict) for k in fields - {"theme"}):
+        raise ValueError("Invalid profile fields")
+    panel = settings["panel"]
+    validate_panel(panel)
+    if panel.keys() - {"edge", "indicator", "title", "order"}:
+        raise ValueError("Invalid profile panel")
+    style = settings["hyprland"]
+    if style:
+        if set(style) != set(RANGES) | {"shadow", "blur", "enabled"} or type(style["enabled"]) is not bool:
+            raise ValueError("Invalid profile window settings")
+        validate_windows(style)
+    notices = settings["notifications"]
+    if notices:
+        if set(notices) != {"origin", "width", "radius", "frame"}:
+            raise ValueError("Invalid profile notifications")
+        notification_style(notices)
+    curves = settings["animations"]
+    for curve in curves.values():
+        if not isinstance(curve, dict) or set(curve) != {"duration", "x1", "y1", "x2", "y2"}:
+            raise ValueError("Invalid profile curve")
+    personalization.animations(curves)
+    options = settings["toolkits"]
+    if (options.keys() - {"font", "fontSize", "icons", "cursor", "cursorEnabled", "cursorSize", "hyprcursor"}
+            or type(options.get("cursorEnabled", False)) is not bool):
+        raise ValueError("Invalid profile desktop styles")
+    personalization.validate_resources(options)
+
+
+def validate_name(name: str) -> None:
+    if (not isinstance(name, str) or not 1 <= len(name) <= 48 or name != name.strip()
+            or not name.isprintable() or "<" in name or ">" in name):
+        raise ValueError("Invalid profile name")
+
+
+def validate_profiles(profiles: dict[str, Any]) -> None:
+    if (not isinstance(profiles, dict) or set(profiles) != {"version", "selected", "items"}
+            or type(profiles["version"]) is not int or profiles["version"] != 1
+            or not isinstance(profiles["items"], list)):
+        raise ValueError("Invalid profile collection")
+    names: set[str] = set()
+    choices = {"", "preset:nightfall", "preset:daybreak"}
+    for item in profiles["items"]:
+        if not isinstance(item, dict) or set(item) != {"name", "settings"}:
+            raise ValueError("Invalid profile")
+        name = item["name"]
+        validate_name(name)
+        if name.lower() in names:
+            raise ValueError("Duplicate profile name")
+        names.add(name.lower())
+        choices.add("user:" + name)
+        validate_profile(item["settings"])
+    if not isinstance(profiles["selected"], str) or profiles["selected"] not in choices:
+        raise ValueError("Unknown profile")
+
+
+PROFILE_FORMAT = "lunar-appearance"
+PROFILE_LIMIT = 64 * 1024
+
+
+class UnsupportedVersion(ValueError):
+    """The file was written for a different version of the profile format."""
+
+
+def validate_portable(profile: dict[str, Any]) -> None:
+    """Allow only one named visual snapshot, never a settings file or profile library."""
+    if (not isinstance(profile, dict) or set(profile) != {"format", "version", "name", "settings"}
+            or profile["format"] != PROFILE_FORMAT or type(profile["version"]) is not int):
+        raise ValueError("Invalid profile file")
+    if profile["version"] != 1:
+        raise UnsupportedVersion
+    validate_name(profile["name"])
+    if "/" in profile["name"] or "\\" in profile["name"]:
+        raise ValueError("Paths are not portable profile names")
+    validate_profile(profile["settings"])
+
+
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate profile field")
+    return result
+
+
+def read_profile(path: Path) -> dict[str, Any]:
+    """Read bounded UTF-8 JSON. Do not follow links or wait on named pipes."""
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError("Expected a regular profile file")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError("Expected a regular profile file")
+        data = source.read(PROFILE_LIMIT + 1)
+    if len(data) > PROFILE_LIMIT:
+        raise ValueError("Profile too large")
+    profile = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+    validate_portable(profile)
+    return profile
+
+
+def export_profile(path: Path, name: str, settings: dict[str, Any]) -> None:
+    """Atomically publish a snapshot, refusing to replace unrelated files."""
+    profile = {"format": PROFILE_FORMAT, "version": 1, "name": name, "settings": settings}
+    validate_portable(profile)
+    data = json.dumps(profile, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+        temp = Path(stage) / "profile.json"
+        temp.touch(mode=0o600)
+        temp.write_text(data, encoding="utf-8")
+        if path.is_symlink() or path.exists():
+            try:
+                read_profile(path)
+            except (OSError, ValueError, RecursionError) as error:
+                raise FileExistsError from error
+        temp.replace(path)
+
+
+def transfer_profile(config: Path, request: dict[str, Any]) -> int:
+    """Exchange files only. Preview and Apply remain separate editor actions."""
+    path = Path(request["path"])
+    if not path.is_absolute() or path.suffix.lower() != ".json":
+        raise ValueError("Expected an absolute JSON file path")
+    if request["action"] == "export":
+        if path.resolve() == (config / "lunar/settings.json").resolve():
+            return 4
+        export_profile(path, request["name"], request["settings"])
+    elif request["action"] == "import":
+        profile = read_profile(path)
+        options = profile["settings"]["toolkits"]
+        themes = icon_themes()
+        missing = [key for key, group in (("icons", "icons"), ("cursor", "cursors"), ("hyprcursor", "hyprcursors"))
+                   if options.get(key) and options[key] not in themes[group]]
+        print(json.dumps({"name": profile["name"], "settings": profile["settings"], "missing": missing}))
+    else:
+        raise ValueError("Invalid profile action")
+    return 0
 
 
 def render(settings: dict[str, Any], colors: dict[str, str]) -> dict[str, str]:
@@ -242,6 +394,8 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
         saved = json.loads(current) if current is not None else {}
         if "palette" in draft:
             validate_colors(draft["palette"])
+        if "appearanceProfiles" in draft:
+            validate_profiles(draft["appearanceProfiles"])
         pending = {**saved, **draft}
         output = render(pending, colors)
         # A wallpaper on an unmounted volume must not block unrelated changes.
@@ -292,6 +446,17 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
 
 def main() -> int:
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    if sys.argv[1:] == ["--profile"]:
+        try:
+            return transfer_profile(config, json.loads(sys.stdin.readline()))
+        except UnsupportedVersion:
+            return 2
+        except FileExistsError:
+            return 4
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return 3
+        except OSError:
+            return 1
     try:
         request = json.loads(sys.stdin.readline())
         return commit(config, request["baseline"], request["draft"], request["colors"])

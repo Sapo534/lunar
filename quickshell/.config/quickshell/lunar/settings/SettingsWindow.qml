@@ -73,7 +73,7 @@ Window {
     minimumWidth: 360
     minimumHeight: 340
     onClosing: event => {
-        event.accepted = !Preferences.pending && !vpn.busy
+        event.accepted = !Preferences.pending && !vpn.busy && !appearance.exportingProfile
         if (event.accepted && displays.testing) displays.answer(false)
         if (event.accepted) Qt.quit()
     }
@@ -274,9 +274,14 @@ Window {
                         font.pixelSize: 13
                     }
                     AppearancePage {
+                        id: appearance
                         visible: window.page === 0
                         Layout.fillWidth: true
                         onEditPalette: window.page = 1
+                        onProfilePreviewed: scroll.contentY = 0
+                        onRevealTransfer: Qt.callLater(() => {
+                            if (appearance.visible) scroll.contentY = Math.max(0, scroll.contentHeight - scroll.height)
+                        })
                     }
                     PaletteEditor {
                         visible: window.page === 1

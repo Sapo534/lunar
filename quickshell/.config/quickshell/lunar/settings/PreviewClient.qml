@@ -9,7 +9,10 @@ Socket {
 
     function send() {
         if (!connected) return
-        write(JSON.stringify(Preferences.draft) + "\n")
+        // The panel only needs the applied visual values, never the profile library.
+        const preview = Preferences.draft && Object.assign({}, Preferences.draft)
+        if (preview) delete preview.appearanceProfiles
+        write(JSON.stringify(preview) + "\n")
         flush()
     }
 

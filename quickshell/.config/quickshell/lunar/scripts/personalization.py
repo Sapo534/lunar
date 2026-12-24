@@ -229,27 +229,36 @@ def cursor_change(saved: dict[str, Any], pending: dict[str, Any]) -> tuple[str, 
     return theme, size
 
 
+def validate_resources(options: dict[str, Any]) -> None:
+    """Check font, icon and cursor choices independently of toolkit sync."""
+    for key in ("font", "icons", "cursor", "hyprcursor"):
+        name = options.get(key, "")
+        if not isinstance(name, str) or (name and not NAME.fullmatch(name)):
+            raise ValueError("Invalid resource name")
+    if not options.get("font", "Sans Serif") or (options.get("cursorEnabled") and not options.get("cursor")):
+        raise ValueError("Missing resource name")
+    number(options.get("fontSize", 11), 8, 24)
+    number(options.get("cursorSize", 24), 16, 64)
+
+
 def toolkits(options: dict[str, Any], colors: dict[str, str], config: Path) -> dict[str, str]:
     for key in ("gtk", "qt", "cursorEnabled"):
         if type(options.get(key, False)) is not bool:
             raise ValueError("Invalid toolkit switch")
     if not any(options.get(key) for key in ("gtk", "qt", "cursorEnabled", "hyprcursor")):
         return {}
+    validate_resources(options)
     font = options.get("font", "Sans Serif")
     icons = options.get("icons", "")
     cursor = options.get("cursor", "")
     hyprcursor = options.get("hyprcursor", "")
-    if not font or any(name != "" and not NAME.fullmatch(name) for name in (font, icons, cursor, hyprcursor)):
-        raise ValueError("Invalid resource name")
-    size = number(options.get("fontSize", 11), 8, 24)
+    size = options.get("fontSize", 11)
     output = {}
     env = f"-- {MARKER}\n"
-    cursor_size = number(options.get("cursorSize", 24), 16, 64)
+    cursor_size = options.get("cursorSize", 24)
     if hyprcursor:
         env += f'hl.env("HYPRCURSOR_THEME", "{hyprcursor}")\nhl.env("HYPRCURSOR_SIZE", "{cursor_size}")\n'
     if options.get("cursorEnabled"):
-        if not cursor:
-            raise ValueError("Choose a cursor theme")
         env += f'hl.env("XCURSOR_THEME", "{cursor}")\nhl.env("XCURSOR_SIZE", "{cursor_size}")\n'
     if options.get("gtk"):
         env += """local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")

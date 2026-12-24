@@ -33,6 +33,8 @@ Singleton {
     readonly property var behavior: draft?.behavior ?? saved.behavior ?? ({})
     readonly property var notifications: draft?.notifications ?? saved.notifications ?? ({})
     readonly property var panel: draft?.panel ?? saved.panel ?? ({})
+    readonly property var emptyProfiles: ({ version: 1, selected: "", items: [] })
+    readonly property var appearanceProfiles: draft?.appearanceProfiles ?? saved.appearanceProfiles ?? emptyProfiles
     readonly property var widgets: ["center", "workspaces", "window", "player", "tray", "stats", "clipboard", "volume", "clock"]
     // A malformed external edit must not remove or duplicate a widget.
     readonly property var panelOrder: Array.isArray(panel.order) && panel.order.length === widgets.length
@@ -45,8 +47,10 @@ Singleton {
         if (!writable) return
         const next = Object.assign({}, draft, patch)
         const baseline = Object.assign({ theme: "dark", language: "", wallpapers: {}, animations: {},
-            toolkits: {}, panel: {}, behavior: {}, notifications: {} }, saved)
-        if (!saved.hyprland && next.hyprland?.enabled === false) delete next.hyprland
+            toolkits: {}, panel: {}, behavior: {}, notifications: {}, hyprland: {},
+            appearanceProfiles: emptyProfiles }, saved)
+        // A profile may carry inactive window values for later reactivation.
+        if (!saved.hyprland && !next.appearanceProfiles && next.hyprland?.enabled === false) delete next.hyprland
         if (!saved.sync && next.sync && !Object.values(next.sync).some(Boolean)) delete next.sync
         for (const key of Object.keys(next))
             if (JSON.stringify(next[key]) === JSON.stringify(baseline[key])) delete next[key]

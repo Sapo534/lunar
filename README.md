@@ -25,12 +25,19 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | Page | What you can change |
 | --- | --- |
 | [Panel](docs/lunar-settings.md#shell-controls) | Move the bar to the top or bottom, drag nine widgets into order, and choose workspace indicators and title text. |
-| [Appearance and Palette](docs/lunar-settings.md#running-v054) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
+| [Appearance and Palette](docs/lunar-settings.md#appearance-and-palette) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
+| [Appearance profiles](docs/lunar-settings.md#appearance-profiles-v060-development) (0.6.0 development) | Save a named draft, try Nightfall or Daybreak, or [export and preview a portable JSON profile](docs/lunar-settings.md#profile-import-and-export). |
 | [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
 | [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. Apply updates a running Hyprpaper immediately. |
 | [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
 | [VPN](docs/lunar-vpn.md) | Manage subscriptions, exceptions, favorites and security with the optional `vpn` package. VPN actions apply immediately. |
+
+**Moving an appearance to another machine?** In the 0.6.0 development
+checkout, choose **Appearance → Export profile**. The JSON includes unsaved
+visual edits. On the other machine, choose **Import profile**, check the
+palette and missing resources, then **Preview profile → Apply**. Wallpapers
+and display assignments stay local.
 
 **Display changes have a separate confirmation step.** Choose **Test layout**
 and select **Keep** within 15 seconds. A separate process restores the previous

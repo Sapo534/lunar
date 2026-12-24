@@ -68,7 +68,14 @@ class Desktop:
             "ShellRoot {", "ShellRoot {\n    Probe { editorWindow: window }"
         ))
         window = self.app / "settings/SettingsWindow.qml"
-        window.write_text(window.read_text().replace("id: window", "id: window\n    property alias testVpn: vpn"))
+        window.write_text(window.read_text().replace(
+            "id: window", "id: window\n    property alias testVpn: vpn\n    property alias testAppearance: appearance"
+        ))
+        appearance = self.app / "settings/AppearancePage.qml"
+        appearance.write_text(appearance.read_text().replace("id: page", """id: page
+    property alias testOpen: openFile
+    property alias testSave: saveFile
+    property alias testTransfer: transfer"""))
         (self.app / "receiver.qml").write_text(
             'import Quickshell\nimport "services"\nShellRoot { PreviewServer {} Probe {} }\n'
         )
@@ -191,6 +198,255 @@ def test_preview_cancel_apply_and_restart(desktop: Desktop) -> None:
         shell.expect(theme="user", accent="#abcdef")
         shell.call("change", '{"theme":"light"}')
         editor.expect(theme="light", dirty=False)
+
+
+def test_appearance_profiles_preview_save_and_switch(desktop: Desktop) -> None:
+    original = {
+        "wallpapers": {"Test-1": {"path": "/offline/test.png", "fit": "cover"}},
+        "toolkits": {"font": "Example Sans", "fontSize": 12, "gtk": False, "qt": False},
+        "sync": {"kitty": True}, "extra": {"keep": True},
+    }
+    desktop.settings.write_text(json.dumps(original))
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("resize", "360")
+        editor.call("change", '{"panel":{"title":"app"}}')
+        editor.call("color", "#abc123")
+        assert editor.call("enterName", "  Вечер  ") == "true"
+        editor.click("Save as new profile")
+        editor.expect(profileNames=["Вечер"], selectedProfile="user:Вечер")
+        assert editor.call("hasText", "Profile: Вечер") == "true"
+        shell.expect(theme="user", accent="#abc123", panel={"title": "app"}, profileNames=[])
+        assert editor.call("enterName", "вечер") == "true"
+        assert editor.call("click", "Save as new profile") == "false"
+        editor.select("Appearance profile", 1)
+        assert editor.call("hasText", "Preset: Daybreak") == "true"
+        shell.expect(theme="light", panel={"title": "app", "edge": "bottom", "indicator": "names"})
+        editor.click("Cancel")
+        shell.expect(theme="dark", panel={}, writable=True)
+        editor.expect(profileNames=[], selectedProfile="")
+        assert json.loads(desktop.settings.read_text()) == original
+
+        editor.call("color", "#abc123")
+        assert editor.call("enterName", "Вечер") == "true"
+        editor.click("Save as new profile")
+        editor.select("Appearance profile", 0)
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False, selectedProfile="preset:nightfall")
+        shell.expect(profileNames=["Вечер"], theme="dark")
+        saved = json.loads(desktop.settings.read_text())
+        profile = saved["appearanceProfiles"]["items"][0]["settings"]
+        assert profile["palette"]["accent"] == "#abc123"
+        assert profile["toolkits"] == {"font": "Example Sans", "fontSize": 12}
+        assert not profile.keys() & {"wallpapers", "language", "sync", "extra", "behavior", "cursorRestore"}
+        assert original.items() <= saved.items()
+
+    with desktop.run() as editor:
+        editor.expect(selectedProfile="preset:nightfall")
+        assert editor.call("hasText", "Preset: Nightfall") == "true"
+        editor.call("color", "#112233")
+        editor.call("change", '{"language":"ru_RU","toolkits":{"fontSize":20,"qt":false}}')
+        editor.select("Профиль оформления", 2)
+        editor.expect(accent="#abc123", panel={}, language="ru_RU")
+        editor.call("color", "#aabbcc")
+        assert editor.call("hasText", "Профиль: Вечер (изменён)") == "true"
+        editor.click("Обновить профиль")
+        editor.click("Применить")
+        editor.expect(writable=True, dirty=False, selectedProfile="user:Вечер")
+        saved = json.loads(desktop.settings.read_text())
+        assert saved["appearanceProfiles"]["items"][0]["settings"]["palette"]["accent"] == "#aabbcc"
+        assert saved["toolkits"] == {"font": "Example Sans", "fontSize": 12, "qt": False}
+        assert saved["wallpapers"] == original["wallpapers"]
+        editor.click("Удалить профиль")
+        editor.click("Подтвердить удаление")
+        editor.expect(profileNames=[], accent="#aabbcc")
+        editor.click("Отмена")
+        editor.expect(profileNames=["Вечер"])
+        editor.click("Удалить профиль")
+        editor.click("Подтвердить удаление")
+        editor.click("Применить")
+        editor.expect(writable=True, dirty=False, selectedProfile="", profileNames=[])
+        assert json.loads(desktop.settings.read_text())["palette"]["accent"] == "#aabbcc"
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires toolkit Lua validation")
+def test_switch_personal_profiles_and_preserve_local_changes(desktop: Desktop) -> None:
+    desktop.settings.with_name("theme.json").write_text('{"accent":"#abcdef"}')
+    with desktop.run() as editor:
+        editor.call("change", '{"theme":"user","toolkits":{"icons":"Example"}}')
+        editor.expect(accent="#abcdef")
+        assert editor.call("enterName", "First") == "true"
+        editor.click("Save as new profile")
+        editor.call("color", "#123456")
+        editor.call("change", '{"panel":{"edge":"bottom"},"toolkits":{"qt":true}}')
+        assert editor.call("enterName", "Second") == "true"
+        editor.click("Save as new profile")
+        editor.expect(profileNames=["First", "Second"])
+        editor.select("Appearance profile", 2)
+        editor.expect(panel={}, accent="#abcdef")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert json.loads(desktop.settings.read_text())["toolkits"] == {"icons": "Example", "qt": True}
+
+    with desktop.run() as editor:
+        assert editor.call("hasText", "Profile: First") == "true"
+        editor.select("Appearance profile", 3)
+        editor.expect(panel={"edge": "bottom"}, accent="#123456")
+        editor.call("color", "#ffcc88")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+    with desktop.run() as editor:
+        assert editor.call("hasText", "Profile: Second (modified)") == "true"
+        editor.select("Appearance profile", 3)
+        editor.expect(accent="#123456")
+        editor.click("Cancel")
+        editor.expect(accent="#ffcc88", dirty=False)
+
+
+def test_portable_profile_across_desktops(desktop: Desktop) -> None:
+    path = desktop.config.parent / "Мой профиль #1.json"
+    with desktop.run() as editor:
+        editor.call("change", json.dumps({
+            "panel": {"edge": "bottom", "indicator": "dots"},
+            "wallpapers": {"Source-1": {"path": "/home/source/private.jpg", "fit": "tile"}},
+            "toolkits": {"font": "Source Sans 123", "fontSize": 20, "icons": "Source Icons",
+                         "cursorEnabled": True, "cursor": "Source Cursor", "cursorSize": 48, "gtk": True},
+            "sync": {"kitty": True}, "behavior": {"layout": "master", "followMouse": 0},
+            "extra": "private", "clipboard": {"exclude": "private"},
+        }))
+        editor.call("color", "#123456")
+        editor.call("enterName", "Вечер")
+        editor.click("Save as new profile")
+        editor.call("color", "#334455")
+        editor.call("profileFile", "export", path.as_uri())
+        editor.expect(transferMessage="Profile exported.", dirty=True)
+        assert not desktop.settings.exists()
+        assert not (desktop.config / "kitty/lunar-colors.conf").exists()
+    data = json.loads(path.read_text())
+    assert data["format"] == "lunar-appearance" and data["version"] == 1
+    assert data["name"] == "Вечер" and data["settings"]["palette"]["accent"] == "#334455"
+    assert "private" not in path.read_text() and "Source-1" not in path.read_text()
+    assert "gtk" not in data["settings"]["toolkits"] and "behavior" not in data["settings"]
+
+    with tempfile.TemporaryDirectory() as home:
+        target = Desktop(Path(home))
+        target.env["XDG_DATA_DIRS"] = home
+        initial = {
+            "language": "ru_RU", "extra": "keep", "sync": {"kitty": True},
+            "wallpapers": {"Target-2": {"path": "/offline/different.png", "fit": "cover"}},
+            "toolkits": {"font": "Local Sans", "fontSize": 10, "icons": "Local Icons", "qt": False,
+                         "cursor": "Local Cursor", "cursorEnabled": False, "cursorSize": 24},
+        }
+        target.settings.write_text(json.dumps(initial))
+        kitty = target.config / "kitty/lunar-colors.conf"
+        with target.run("receiver") as shell, target.run() as editor:
+            editor.call("resize", "360")
+            editor.call("profileFile", "import", path.as_uri())
+            editor.expect(importName="Вечер", dirty=False)
+            warning = ("Недоступные ресурсы: Source Sans 123, Source Icons, Source Cursor. "
+                       "Для них сохранятся местные настройки.")
+            assert editor.call("hasText", warning) == "true"
+            editor.click("Предпросмотр")
+            shell.expect(theme="user", accent="#334455", panel={"edge": "bottom", "indicator": "dots"})
+            assert not kitty.exists() and json.loads(target.settings.read_text()) == initial
+            editor.click("Отмена")
+            shell.expect(theme="dark", writable=True)
+            editor.expect(profileNames=[])
+            editor.call("profileFile", "import", path.as_uri())
+            editor.expect(importName="Вечер")
+            editor.click("Предпросмотр")
+            editor.click("Применить")
+            editor.expect(writable=True, dirty=False, selectedProfile="user:Вечер")
+            assert initial.items() <= json.loads(target.settings.read_text()).items()
+            assert "#334455" in kitty.read_text()
+
+        with target.run() as editor:
+            editor.expect(profileNames=["Вечер"], accent="#334455")
+            editor.call("profileFile", "import", path.as_uri())
+            editor.expect(importName="Вечер (2)")
+            editor.click("Предпросмотр")
+            editor.expect(profileNames=["Вечер", "Вечер (2)"])
+            editor.call("close")
+            editor.process.wait(timeout=3)
+            assert len(json.loads(target.settings.read_text())["appearanceProfiles"]["items"]) == 1
+
+
+def test_import_available_assets_and_inactive_windows(desktop: Desktop) -> None:
+    icons = desktop.config.parent / ".local/share/icons/Lunar Test"
+    icons.mkdir(parents=True)
+    (icons / "index.theme").write_text("[Icon Theme]\nDirectories=apps\n")
+    style = {
+        "enabled": False, "border": 2, "gapsIn": 4, "gapsOut": 12, "rounding": 9,
+        "activeOpacity": 95, "inactiveOpacity": 70, "shadow": True, "shadowRange": 6,
+        "blur": True, "blurSize": 5, "blurPasses": 3,
+    }
+    path = desktop.config.parent / "available.json"
+    settings = {"theme": "light", "panel": {}, "animations": {}, "notifications": {},
+                "hyprland": style, "toolkits": {"icons": "Lunar Test"}}
+    path.write_text(json.dumps({"format": "lunar-appearance", "version": 1,
+                                "name": "Available", "settings": settings}))
+    with desktop.run() as editor:
+        editor.call("profileFile", "import", path.as_uri())
+        editor.expect(importName="Available")
+        editor.click("Preview profile")
+        editor.expect(theme="light", hyprlandEnabled=False)
+        assert editor.call("hasText", "Profile: Available") == "true"
+        editor.click("Apply")
+        editor.expect(dirty=False, writable=True)
+        saved = json.loads(desktop.settings.read_text())
+        assert saved["toolkits"] == settings["toolkits"]
+        assert saved["hyprland"] == style
+        assert not desktop.settings.with_name("appearance.lua").exists()
+
+
+def test_profile_file_errors_leave_draft_intact(desktop: Desktop) -> None:
+    path = desktop.config.parent / "example.json"
+    path.write_text('{"keep": 42}')
+    with desktop.run() as editor:
+        editor.call("color", "#c0ffee")
+        editor.call("profileFile", "export", path.as_uri())
+        editor.expect(transferMessage="This file is protected. Choose another filename.")
+        assert path.read_text() == '{"keep": 42}'
+        editor.call("profileFile", "import", path.as_uri())
+        editor.expect(transferMessage="Invalid profile. Check the name, format and settings.", importName="")
+        path.write_text('{"format":"lunar-appearance","version":2,"name":"X","settings":{}}')
+        editor.call("profileFile", "import", path.as_uri())
+        editor.expect(transferMessage="Unsupported profile version.", dirty=True, accent="#c0ffee")
+        path.unlink()
+        editor.call("profileFile", "export", path.as_uri())
+        editor.expect(transferMessage="Profile exported.")
+        editor.call("profileFile", "import", path.as_uri())
+        editor.expect(importName="Lunar")
+        editor.click("Dismiss")
+        editor.expect(importName="", dirty=True, profileNames=[], accent="#c0ffee")
+        assert not desktop.settings.exists()
+
+
+def test_unknown_profile_version_preserved(desktop: Desktop) -> None:
+    future = {"version": 2, "items": [], "extra": 42}
+    desktop.settings.write_text(json.dumps({"appearanceProfiles": future}))
+    with desktop.run() as editor:
+        assert editor.call("hasText", "Unsupported profile collection. Check settings.json.") == "true"
+        assert editor.call("select", "Appearance profile", "0") == "false"
+        editor.call("color", "#123456")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert json.loads(desktop.settings.read_text())["appearanceProfiles"] == future
+
+
+def test_profile_close_and_conflict(desktop: Desktop) -> None:
+    with desktop.run() as editor:
+        editor.select("Appearance profile", 1)
+        editor.call("close")
+        editor.process.wait(timeout=3)
+        assert not desktop.settings.exists()
+    with desktop.run() as editor:
+        editor.select("Appearance profile", 1)
+        desktop.settings.write_text('{"extra":42}')
+        editor.expect(conflict=True, writable=False)
+        editor.call("apply")
+        editor.click("Cancel")
+        editor.expect(dirty=False, selectedProfile="", theme="dark")
+        assert json.loads(desktop.settings.read_text()) == {"extra": 42}
 
 
 def test_widget_drag(desktop: Desktop) -> None:

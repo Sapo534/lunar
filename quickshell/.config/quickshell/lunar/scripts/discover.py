@@ -31,10 +31,10 @@ def cursor_overrides(path: Path) -> list[str]:
     )))
 
 
-def catalog() -> dict[str, list[str]]:
+def icon_themes() -> dict[str, list[str]]:
+    """Find icon and cursor themes without inspecting unrelated desktop settings."""
     home = Path.home()
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     roots = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     icons: set[str] = set()
     cursors: set[str] = set()
@@ -54,13 +54,22 @@ def catalog() -> dict[str, list[str]]:
                         icons.add(theme.name)
                 except OSError:
                     continue
-    files = [config / "hypr/wallpaper.jpg"]
-    for directory in (data / "lunar/wallpapers", home / "Pictures/Wallpapers"):
-        files.extend(children(directory))
     return {
         "icons": sorted(icons, key=str.casefold),
         "cursors": sorted(cursors, key=str.casefold),
         "hyprcursors": sorted(hyprcursors, key=str.casefold),
+    }
+
+
+def catalog() -> dict[str, list[str]]:
+    home = Path.home()
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    files = [config / "hypr/wallpaper.jpg"]
+    for directory in (data / "lunar/wallpapers", home / "Pictures/Wallpapers"):
+        files.extend(children(directory))
+    return {
+        **icon_themes(),
         "cursorOverrides": cursor_overrides(config / "lunar/hardware.lua"),
         "wallpapers": list(dict.fromkeys(str(p) for p in files if p.suffix.lower() in IMAGE_TYPES and p.is_file())),
     }
