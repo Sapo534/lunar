@@ -53,7 +53,9 @@ the settings editor uses Qt 6, Quickshell and Python 3.
 **Review the dry run first.** A full install links every package in
 [`.packages`](.packages), including Hyprland keybindings and startup programs.
 The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
-starts clipboard history with `cliphist` (up to 50 entries).
+starts `cliphist` for text and images. **History can exceed 50 entries.**
+With `cliphist` 0.7.0 the current startup commands ignore the requested
+limit. See [clipboard retention](docs/lunar-settings.md#clipboard-history-v060).
 
 ```sh
 git clone https://github.com/Sapo534/lunar.git ~/Lunar

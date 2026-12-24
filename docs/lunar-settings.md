@@ -195,10 +195,10 @@ the normal Hyprpaper configuration on the next login. The gallery previews
 locally until Apply.
 
 On Apply, Lunar writes `lunar/hyprpaper.conf` and updates a running Hyprpaper
-immediately through `hyprctl hyprpaper wallpaper`. It sends the default rule,
-then the resolved image and fit mode for each active output, so changed and
-cleared assignments take effect without stopping the wallpaper service or
-ending the session. It never launches Hyprpaper. If IPC is unavailable or
+immediately through `hyprctl hyprpaper wallpaper`. It first updates affected
+active outputs, including those returning to the fallback after an override
+is cleared. If the fallback changed, Lunar sends the wildcard rule last so
+newly connected outputs use it too. It never launches Hyprpaper. If IPC is unavailable or
 fails, the files are still saved and apply on the next session. Clearing all
 assignments immediately applies the bundled fallback when available. A
 runtime explicit rule for an output disconnected while its assignment was
@@ -366,9 +366,17 @@ review.
 ### Clipboard History (v0.6.0)
 
 Keep the panel button and `Super+Shift+V` as entry points. Today, Hyprland
-starts separate `wl-paste` watchers for text and images with a shared
-`cliphist` limit of 50 entries. `bar/ClipboardPopup.qml` currently reads
-only the numeric ID and preview from `cliphist list`.
+starts separate `wl-paste` watchers for text and images. Both write to the
+same `cliphist` database. `bar/ClipboardPopup.qml` currently reads only the
+numeric ID and preview from `cliphist list`.
+
+**Current retention issue:** the [startup commands](../hypr/.config/hypr/config/autostart.lua)
+use `cliphist store --max-items 50`. With `cliphist` 0.7.0 the option after
+`store` is ignored. The default is 750 entries without a local override.
+In an isolated database, all 120 synthetic entries remained. The first
+subsequent write with `cliphist --max-items 50 store` reduced the total to 50.
+Before changing either watcher, account for existing entries and ask for
+confirmation before pruning. Never test this transition on a live history.
 
 **Lunar Settings → Clipboard History**
 

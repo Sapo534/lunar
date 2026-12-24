@@ -144,6 +144,8 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 
 - [ ] Configure history capacity and exclusions in Lunar Settings. Apply
       exclusions before saving text, images or metadata.
+- [ ] Handle existing histories larger than 50 entries. Show the number of
+      entries at risk and require confirmation before enforcing a smaller limit.
 - [ ] Mask potentially sensitive entries with slowly drifting, blinking dots
       in theme colors. First activation reveals the tile; the next copies it.
 - [ ] Show text and image previews in a responsive Pinterest-style masonry
