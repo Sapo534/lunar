@@ -11,6 +11,7 @@ ColumnLayout {
     id: page
     required property var images
     signal refresh()
+    signal editPalette()
     property string output: ""
     readonly property var assignments: Preferences.wallpapers
     readonly property var outputs: unique([""].concat(Quickshell.screens.map(screen => screen.name),
@@ -36,6 +37,92 @@ ColumnLayout {
         if (path) next[output] = { path, fit }
         else delete next[output]
         Preferences.change({ wallpapers: next })
+    }
+
+    function paletteFrom(samples) {
+        // Prefer a distinct color over the most frequent neutral in a photograph.
+        let hue = 0, chroma = 0
+        for (const c of samples) {
+            const range = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)
+            if (range > chroma) {
+                hue = c.hslHue
+                chroma = range
+            }
+        }
+        const dark = Theme.background.hslLightness < 0.5
+        const saturation = chroma < 0.02 ? 0 : Math.min(0.82, 0.36 + chroma)
+        function neutral(lightness) {
+            return Qt.hsla(hue, saturation * 0.25, lightness, 1).toString()
+        }
+        function luminance(c) {
+            function linear(v) {
+                return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+        }
+        // Control is the least contrasting of the three backgrounds. Leave
+        // headroom above 4.5:1 for rounding to eight-bit color channels.
+        const control = Qt.hsla(hue, saturation * 0.25, dark ? 0.16 : 0.89, 1)
+        const base = luminance(control) + 0.05
+        function foreground(h, s) {
+            for (let step = 0; step < 25; ++step) {
+                const color = Qt.hsla(h, s, 0.5 + (dark ? step : -step) / 50, 1)
+                const ratio = (luminance(color) + 0.05) / base
+                if ((dark ? ratio : 1 / ratio) >= 4.6) return color.toString()
+            }
+            return dark ? "#ffffff" : "#000000"
+        }
+        return {
+            background: neutral(dark ? 0.075 : 0.96), surface: neutral(dark ? 0.115 : 0.995),
+            control: control.toString(), border: neutral(dark ? 0.28 : 0.76),
+            text: neutral(dark ? 0.94 : 0.12), muted: foreground(hue, saturation * 0.18),
+            accent: saturation ? foreground(hue, saturation) : neutral(dark ? 0.78 : 0.22),
+            success: foreground(0.41, 0.54),
+            warning: foreground(0.105, 0.85), error: foreground(0.99, 0.79)
+        }
+    }
+
+    // Each request owns its quantizer. Discard its result if the draft or view changes.
+    property bool generationFailed: false
+    function stopGeneration() {
+        generator.active = false
+        generationFailed = false
+    }
+    function failGeneration() {
+        generator.active = false
+        generationFailed = true
+    }
+    onCurrentChanged: stopGeneration()
+    onOutputChanged: stopGeneration()
+    onVisibleChanged: stopGeneration()
+    onEnabledChanged: stopGeneration()
+    Connections {
+        target: Preferences
+        function onDraftChanged() { page.stopGeneration() }
+        function onSavedChanged() { page.stopGeneration() }
+    }
+    Loader {
+        id: generator
+        active: false
+        visible: false
+        sourceComponent: ColorQuantizer {
+            source: page.url(page.current)
+            depth: 4
+            rescaleSize: 128
+            onColorsChanged: {
+                if (!generator.active) return
+                if (!colors.length) return page.failGeneration()
+                const result = page.paletteFrom(colors)
+                generator.active = false
+                Preferences.change({ theme: "user", palette: result })
+                page.editPalette()
+            }
+        }
+    }
+    Timer {
+        interval: 5000
+        running: generator.active
+        onTriggered: page.failGeneration()
     }
 
     onOutputsChanged: if (!outputs.includes(output)) output = ""
@@ -156,5 +243,19 @@ ColumnLayout {
     }
     Hint {
         text: I18n.t("The gallery includes Pictures/Wallpapers. A display assignment overrides the default. Apply updates the running wallpaper immediately.")
+    }
+    ActionButton {
+        Layout.fillWidth: true
+        text: I18n.t(generator.active ? "Generating palette…" : "Generate palette")
+        enabled: preview.status === Image.Ready && !generator.active
+        onClicked: {
+            page.generationFailed = false
+            generator.active = true
+        }
+    }
+    Hint {
+        text: I18n.t(page.generationFailed ? "Could not extract colors. Try another image."
+            : "Replace the custom palette in your draft using this image. Review the colors before applying.")
+        color: page.generationFailed ? Theme.warning : Theme.muted
     }
 }

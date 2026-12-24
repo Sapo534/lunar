@@ -68,7 +68,8 @@ uses a separate draft and confirmation step.
 ## Appearance profiles (v0.6.0 development)
 
 Profiles are available in the development checkout. The editor still displays
-0.5.4 in the sidebar.
+0.5.4 in the sidebar. The [wallpaper palette generator](#generate-a-palette-from-a-wallpaper)
+is also available in this checkout.
 
 In **Appearance**, choose a profile below the theme tiles. **Nightfall** sets
 the dark theme and a top panel with workspace dots. **Daybreak** sets the
@@ -363,6 +364,32 @@ its previous runtime image until you apply a wallpaper change again or start
 a new session. Unavailable images block changes to assignments until replaced
 or cleared. Unrelated edits remain available.
 
+### Generate a palette from a wallpaper
+
+In the 0.6.0 development checkout, open **Wallpapers**, choose a display and
+select an image. Once the preview loads, click **Generate palette**. Lunar
+uses the full image, including areas cropped by the selected fit. The chosen
+display determines the source image; the palette applies to all screens.
+
+The current background determines whether the result is light or dark.
+Quickshell's `ColorQuantizer` samples the image locally on demand. A vivid
+sample supplies the accent hue and tints the backgrounds. Near-gray images
+produce a neutral accent. Success, warning and error keep their familiar
+green, amber and red hues. Lunar adjusts foreground lightness for contrast.
+
+Generation replaces all ten Custom colors in the draft and opens **Palette**.
+Edit individual colors or use **Reset palette** for the built-in Custom colors.
+**Apply** saves the entire draft, including any wallpaper assignments.
+**Cancel** discards all pending edits. An existing profile snapshot stays
+unchanged unless you update it. Changing the wallpaper later does not
+regenerate the palette.
+
+If the image is unreadable, the button stays disabled. If no colors are
+available or sampling takes over five seconds, the draft stays intact.
+Retry or choose another image. Leaving the page or changing the selection
+while sampling discards the result. No new dependency, preference key or
+migration is required.
+
 ### Desktop styles
 
 Qt supplies installed font families. Lunar discovers icon themes, Xcursor
@@ -505,13 +532,10 @@ UI; native generation runs only when saving through Lunar.
 The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
-### Personalization (v0.6.0)
+### Profile transfer (v0.6.0)
 
 Verify [profile transfer](#profile-import-and-export) on a second physical
 machine with different displays and fonts.
-
-A palette generated from a wallpaper should open in the existing palette
-editor for review.
 
 ### Clipboard History (v0.6.0)
 
@@ -598,6 +622,8 @@ The installer tests use a private checkout with an optional default profile.
 The editor tests check its initial selection and compare the offline writer's
 light and dark palettes in `defaults/install.py` with `Theme.qml`. Keep those
 values in sync when changing a built-in palette.
+Synthetic PNGs exercise palette generation, contrast, preview, cancellation,
+manual edits, saving and transparent input in the offscreen editor.
 `tests/test_appearance.py` checks profile validation, file replacement and
 rollback on failure.
 `tests/test_personalization.py` checks resource discovery, native output,

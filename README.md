@@ -29,7 +29,7 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | [Appearance profiles](docs/lunar-settings.md#appearance-profiles-v060-development) (0.6.0 development) | Save a named draft, try Nightfall or Daybreak, or [export and preview a portable JSON profile](docs/lunar-settings.md#profile-import-and-export). |
 | [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
-| [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. Apply updates a running Hyprpaper immediately. |
+| [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. In 0.6.0 development, [generate an editable palette](docs/lunar-settings.md#generate-a-palette-from-a-wallpaper) from the preview. |
 | [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
 | [VPN](docs/lunar-vpn.md) | Manage subscriptions, exceptions, favorites and security with the optional `vpn` package. VPN actions apply immediately. |
 

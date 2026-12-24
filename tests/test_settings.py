@@ -8,9 +8,11 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
+import zlib
 
 import pytest
 
@@ -684,6 +686,91 @@ def test_launcher_reuses_window_and_preserves_draft(desktop: Desktop) -> None:
         editor.expect(dirty=True, language="ru_RU")
         editor.click("Отмена")
         editor.expect(dirty=False)
+        assert not desktop.settings.exists()
+
+
+def solid_wallpaper(desktop: Desktop, name: str, rgba: bytes) -> Path:
+    """Make an RGBA PNG with no dependency on an image library."""
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    path = desktop.config.parent / "Pictures/Wallpapers" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = struct.pack(">II5B", 32, 32, 8, 6, 0, 0, 0)
+    pixels = zlib.compress((b"\0" + rgba * 32) * 32)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b""))
+    return path
+
+
+@pytest.mark.parametrize(("theme", "pixel"), [("dark", "ff3500ff"), ("light", "002affff"), ("dark", "888888ff")])
+def test_wallpaper_palette(desktop: Desktop, theme: str, pixel: str) -> None:
+    def luminance(color: str) -> float:
+        rgb = [v / 255 for v in bytes.fromhex(color[1:])]
+        linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+        return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+
+    image = solid_wallpaper(desktop, "Цвет 1.png", bytes.fromhex(pixel))
+    original = json.dumps({"theme": theme, "extra": 42})
+    desktop.settings.write_text(original)
+    native = desktop.config / "lunar/hyprpaper.conf"
+    with desktop.run("receiver") as shell, desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Wallpapers")
+        editor.expect(images=1, canGenerate=False)
+        editor.click(image.name)
+        editor.expect(canGenerate=True)
+        editor.click("Generate palette")
+        editor.expect(theme="user", dirty=True)
+        assert editor.call("hasText", "CUSTOM PALETTE") == "true"
+        colors = json.loads(editor.call("state"))["colors"]
+        shell.expect(theme="user", colors=colors)
+        assert len(colors) == 10 and all(c.startswith("#") and len(c) == 7 for c in colors.values())
+        assert (luminance(colors["background"]) < 0.5) == (theme == "dark")
+        for base in ("background", "surface", "control"):
+            for role in ("text", "muted", "accent", "success", "warning", "error"):
+                ratio = luminance(colors[role]) / luminance(colors[base])
+                assert max(ratio, 1 / ratio) >= 4.5, (base, role, colors)
+        red, green, blue = bytes.fromhex(colors["accent"][1:])
+        if pixel.startswith("ff"):
+            assert red > green > blue
+        elif pixel.startswith("00"):
+            assert blue > green > red
+        else:
+            assert red == green == blue
+        assert desktop.settings.read_text() == original and not native.exists()
+        editor.click("Cancel")
+        shell.expect(theme=theme, writable=True)
+        assert desktop.settings.read_text() == original and not native.exists()
+
+        editor.call("resize", "360")
+        editor.call("change", '{"language":"ru_RU"}')
+        editor.select("Настройки", 4)
+        editor.click(image.name)
+        editor.expect(canGenerate=True)
+        editor.click("Создать палитру")
+        editor.expect(colors=colors, theme="user")
+        editor.call("color", "#abc123")
+        editor.click("Применить")
+        editor.expect(dirty=False, writable=True)
+        saved = json.loads(desktop.settings.read_text())
+        assert saved["palette"] == colors | {"accent": "#abc123"}
+        assert saved["extra"] == 42 and saved["wallpapers"][""]["path"] == str(image)
+        assert native.exists()
+
+
+def test_empty_wallpaper_palette_preserves_draft(desktop: Desktop) -> None:
+    image = solid_wallpaper(desktop, "Transparent.png", bytes(4))
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.call("color", "#778899")
+        editor.click("Wallpapers")
+        editor.expect(images=1)
+        editor.click(image.name)
+        editor.expect(canGenerate=True)
+        editor.click("Generate palette")
+        editor.expect(canGenerate=True, accent="#778899", dirty=True)
+        assert editor.call("hasText", "Could not extract colors. Try another image.") == "true"
+        editor.click("Cancel")
         assert not desktop.settings.exists()
 
 

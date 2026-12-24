@@ -62,6 +62,7 @@ Scope {
                 vpnSaving: probe.editorWindow?.testVpn.statistics.saving,
                 vpnDownloaded: probe.editorWindow?.testVpn.statistics.totals.rx,
                 images: probe.editorWindow?.resources.wallpapers.length,
+                canGenerate: probe.editorWindow?.page === 4 && probe.button(probe.editorWindow.contentItem, I18n.t("Generate palette")),
                 cursorOverrides: probe.editorWindow?.resources.cursorOverrides,
                 displaysReady: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Test automatic layout")),
                 confirming: !!probe.editorWindow?.displayPage && probe.button(probe.editorWindow.contentItem, I18n.t("Keep"))

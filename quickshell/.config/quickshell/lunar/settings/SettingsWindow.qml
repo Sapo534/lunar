@@ -301,6 +301,7 @@ Window {
                         Layout.fillWidth: true
                         images: window.resources.wallpapers
                         onRefresh: discovery.running = true
+                        onEditPalette: window.page = 1
                     }
                     ToolkitsPage {
                         visible: window.page === 5
