@@ -67,7 +67,7 @@ for pkg in "${packages[@]}"; do
     kitty) dependencies+=(kitty fish ttf-jetbrains-mono-nerd) ;;
     hypr)
       dependencies+=(hyprland hyprpaper hyprpolkitagent quickshell dunst kitty thunar wofi
-                     grim slurp satty wl-clipboard cliphist playerctl brightnessctl wireplumber)
+                     grim slurp satty wl-clipboard cliphist python python-pillow playerctl brightnessctl wireplumber)
       ;;
     quickshell)
       dependencies+=(quickshell python qt6-svg qt6ct qt6-imageformats pipewire-audio wireplumber libnotify sound-theme-freedesktop

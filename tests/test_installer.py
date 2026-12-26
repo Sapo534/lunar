@@ -46,6 +46,8 @@ def test_clean_install_upgrade_and_uninstall(home: Path) -> None:
     assert (home / ".config/hypr/wallpaper.jpg").samefile(ROOT / "hypr/.config/hypr/wallpaper.jpg")
     launcher = home / ".local/bin/lunar-settings"
     assert launcher.is_symlink() and os.access(launcher, os.X_OK)
+    clipboard = home / ".local/bin/lunar-clipboard"
+    assert clipboard.is_symlink() and os.access(clipboard, os.X_OK)
     settings = home / ".config/lunar/settings.json"
     settings.parent.mkdir(exist_ok=True)
     settings.write_text('{"theme":"user"}')
@@ -55,6 +57,7 @@ def test_clean_install_upgrade_and_uninstall(home: Path) -> None:
     assert launcher.exists()
     run(remove=True)
     assert not launcher.is_symlink()
+    assert not clipboard.is_symlink()
     assert settings.read_text() == '{"theme":"user"}'
 
 

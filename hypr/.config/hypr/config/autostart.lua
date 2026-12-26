@@ -5,6 +5,6 @@ hl.on("hyprland.start", function()
 if [ -f "$config" ]; then exec hyprpaper --config "$config"; fi
 exec hyprpaper']])
 	hl.exec_cmd("systemctl --user start hyprpolkitagent.service")
-	hl.exec_cmd("wl-paste --type text --watch cliphist store --max-items 50")
-	hl.exec_cmd("wl-paste --type image --watch cliphist store --max-items 50")
+	hl.exec_cmd([[wl-paste --type text --watch "$HOME/.local/bin/lunar-clipboard" store text]])
+	hl.exec_cmd([[wl-paste --type image --watch "$HOME/.local/bin/lunar-clipboard" store image]])
 end)

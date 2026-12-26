@@ -1,0 +1,314 @@
+#!/usr/bin/env python
+"""Filter wl-paste captures and manage retention in the existing cliphist database."""
+
+import base64
+import fcntl
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any
+
+
+DISPLAY = {"maskSensitive": True, "separateImages": False, "reducedMotion": False}
+DEFAULTS = {
+    "version": 1, "limit": 50, "excludeText": False, "excludeImages": False,
+    "excludeSensitive": True, "patterns": [], **DISPLAY,
+}
+SENSITIVE = re.compile(
+    r"-----begin (?:[a-z0-9]+ )*private key-----|"
+    r"\b(?:password|passwd|api[_-]?key|(?:access[_-]?)?token|secret|пароль)['\"]?\s*[:=]|"
+    r"\bauthorization:\s*(?:bearer|basic)\b|\b(?:vless|vmess|trojan)://",
+    re.IGNORECASE,
+)
+
+
+def validate(settings: dict[str, Any]) -> None:
+    if not isinstance(settings, dict) or settings.keys() != DEFAULTS.keys():
+        raise ValueError
+    if any(type(settings[k]) is not type(v) for k, v in DEFAULTS.items()):
+        raise ValueError
+    if settings["version"] != 1 or not 1 <= settings["limit"] <= 10000:
+        raise ValueError
+    patterns = settings["patterns"]
+    if len(patterns) > 32 or any(
+        not isinstance(p, str) or not 1 <= len(p) <= 128 or not p.isprintable() or not p.strip()
+        for p in patterns
+    ):
+        raise ValueError
+
+
+def load(path: Path) -> dict[str, Any]:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return DEFAULTS
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+        raise ValueError
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(settings, dict):
+        settings = DISPLAY | settings
+    validate(settings)
+    return settings
+
+
+def write_json(path: Path, settings: dict[str, Any]) -> None:
+    with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+        temp = Path(stage) / path.name
+        temp.write_text(json.dumps(settings, ensure_ascii=False) + "\n", encoding="utf-8")
+        temp.replace(path)
+
+
+def cliphist(*args: str, data: bytes = b"") -> bytes:
+    # Never relay previews, diagnostics or subprocess input to the session log.
+    result = subprocess.run(["cliphist", *args], input=data, capture_output=True, timeout=10)
+    if result.returncode:
+        if args[-1] == "list" and result.stderr.strip() == b"opening db: please store something first":
+            return b""
+        raise OSError
+    return result.stdout
+
+
+def rows(width: int = 0) -> dict[int, bytes]:
+    """Zero width suppresses text but preserves real binary descriptors."""
+    entries = {}
+    previous = None
+    for row in cliphist("--preview-width", str(width), "list").splitlines():
+        key, sep, preview = row.partition(b"\t")
+        if not sep or not key.isdigit():
+            raise ValueError
+        number = int(key)
+        if not number or (previous is not None and number >= previous):
+            raise ValueError
+        entries[number] = preview
+        previous = number
+    return entries
+
+
+def cache_dir() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+
+
+def database() -> Path:
+    return Path(os.environ.get("CLIPHIST_DB_PATH") or cache_dir() / "cliphist/db")
+
+
+def metadata(ids: list[int], added: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Keep only capture facts for surviving IDs; never persist previews or payloads."""
+    folder = cache_dir() / "lunar"
+    path = folder / "clipboard-index.json"
+    if not folder.is_absolute() or folder.parent.is_symlink() or folder.is_symlink() or path.is_symlink():
+        return {}
+    try:
+        db = database().stat()
+        identity = [db.st_dev, db.st_ino]
+    except FileNotFoundError:
+        identity = None
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return {}
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        records = saved["items"] if saved["database"] == identity else {}
+        if not isinstance(records, dict):
+            records = {}
+    except (FileNotFoundError, ValueError, KeyError, TypeError, RecursionError):
+        records = {}
+    live = {str(n): records[str(n)] for n in ids if str(n) in records}
+    if added:
+        live[str(ids[0])] = added
+    if not live:
+        path.unlink(missing_ok=True)
+    elif added or live != records:
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        write_json(path, {"database": identity, "items": live})
+    return live
+
+
+def capture(kind: str, data: bytes, settings: dict[str, Any]) -> None:
+    if settings["excludeText" if kind == "text" else "excludeImages"]:
+        return
+    sensitive = False
+    if kind == "text":
+        text = data.decode("utf-8").casefold()
+        sensitive = bool(SENSITIVE.search(text))
+        if settings["excludeSensitive"] and sensitive:
+            return
+        if any(pattern.casefold() in text for pattern in settings["patterns"]):
+            return
+    limit = settings["limit"]
+    # cliphist prunes immediately on store. Never use a write to discover the count.
+    before = rows()
+    if len(before) <= limit:
+        at = time.time_ns() // 1_000_000
+        cliphist("--max-items", str(limit), "store", data=data)
+        ids = list(rows())
+        if ids and ids[0] not in before:
+            metadata(ids, {"at": at, "image": kind == "image", "sensitive": sensitive})
+
+
+def revision(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def confirmation(settings: dict[str, Any], ids: list[int], config: Path) -> str:
+    """Include file identity because a replacement database can reuse numeric IDs."""
+    stamps = []
+    for path in (database(), config / "cliphist/config"):
+        try:
+            info = path.stat()
+            stamps.append((info.st_dev, info.st_ino, info.st_ctime_ns))
+        except FileNotFoundError:
+            stamps.append(None)
+    return revision([settings, ids, stamps])
+
+
+def listing(settings: dict[str, Any], config: Path) -> int:
+    markers = rows()
+    ids = list(markers)
+    token = confirmation(settings, ids, config)
+    previews = rows(280)
+    if list(previews) != ids or token != confirmation(settings, ids, config):
+        return 3
+    records = metadata(ids)
+    entries = []
+    for number, marker in markers.items():
+        item = records.get(str(number), {})
+        if (not isinstance(item, dict) or type(item.get("at")) is not int or not 0 < item["at"] < 10**14
+                or type(item.get("image")) is not bool or type(item.get("sensitive")) is not bool):
+            item = {}
+        raw = previews[number]
+        dimensions = re.search(rb" (\d{1,8})x(\d{1,8}) \]\]$", marker)
+        image = item.get("image", bool(dimensions) or (raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"))
+        ratio = 1.0
+        if dimensions:
+            ratio = int(dimensions[1]) / max(1, int(dimensions[2]))
+        text = "" if image else raw.decode("utf-8", "replace")
+        # Older truncated entries may contain credentials beyond the preview.
+        sensitive = not image and bool(item.get("sensitive", text.endswith("…")) or SENSITIVE.search(text))
+        masked = sensitive and settings["maskSensitive"]
+        entries.append({
+            "id": str(number), "at": item.get("at", 0), "image": bool(image), "ratio": ratio,
+            "sensitive": sensitive, "masked": masked, "preview": "" if masked else text,
+        })
+    print(json.dumps({"entries": entries, "token": token, "separateImages": settings["separateImages"],
+                      "reducedMotion": settings["reducedMotion"]}))
+    return 0
+
+
+def thumbnail(data: bytes) -> str:
+    """Downsample a single frame in memory. Never pass the original image to QML."""
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "GIF", "BMP", "WEBP"]) as image:
+        if image.width * image.height > 32_000_000:
+            raise ValueError
+        image.thumbnail((360, 360))
+        preview = ImageOps.exif_transpose(image).convert("RGBA")
+        preview.info.clear()
+        output = io.BytesIO()
+        preview.save(output, "PNG")
+        return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
+
+def entry(action: str, number: str, token: str, settings: dict[str, Any], config: Path) -> int:
+    ids = list(rows())
+    if not number.isdecimal() or int(number) not in ids or confirmation(settings, ids, config) != token:
+        return 3
+    data = cliphist("decode", number)
+    if not data or token != confirmation(settings, ids, config):
+        return 3
+    if action == "copy":
+        subprocess.run(["wl-copy"], input=data, timeout=10, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif action == "reveal":
+        print(json.dumps({"preview": data[:1120].decode("utf-8", "replace")[:280]}))
+    else:
+        try:
+            print(json.dumps({"source": thumbnail(data)}))
+        except Exception:
+            # Third-party image decoders can include payload details in exceptions.
+            return 1
+    return 0
+
+
+def manage(action: str, path: Path, settings: dict[str, Any], request: dict[str, Any]) -> int:
+    ids = list(rows())
+    config = path.parent.parent
+    if action != "status":
+        if not isinstance(request, dict) or request.get("revision") != revision(settings):
+            return 3
+        if action == "save":
+            settings = request.get("settings")
+            validate(settings)
+            write_json(path, settings)
+        else:
+            # A count alone cannot detect replacement of entries while reviewing.
+            if request.get("confirmation") != confirmation(settings, ids, config):
+                return 3
+            keep = settings["limit"]
+            for number in reversed(ids[keep:]):
+                cliphist("delete", data=str(number).encode())
+            if list(rows()) != ids[:keep]:
+                raise OSError
+            ids = ids[:keep]
+    metadata(ids)
+    print(json.dumps({
+        "settings": settings, "defaults": DEFAULTS, "revision": revision(settings),
+        "count": len(ids), "confirmation": confirmation(settings, ids, config),
+    }))
+    return 0
+
+
+def main() -> int:
+    os.umask(0o077)
+    # A slow clipboard owner must not block Settings or the other watcher.
+    request = {}
+    match sys.argv[1:]:
+        case ["store", ("text" | "image") as kind]:
+            if os.environ.get("CLIPBOARD_STATE", "data") != "data":
+                return 0
+            size = (8 if kind == "text" else 64) * 1024 * 1024
+            data = sys.stdin.buffer.read(size + 1)
+            if not data or len(data) > size:
+                return 0
+        case ["save" | "trim"]:
+            request = json.loads(sys.stdin.buffer.readline(65537))
+        case ["status" | "list"] | ["copy" | "reveal" | "thumbnail", _, _]:
+            pass
+        case _:
+            return 2
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    folder = config / "lunar"
+    if not config.is_absolute() or config.is_symlink() or folder.is_symlink():
+        raise ValueError
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = folder / "clipboard.json"
+    # Both watchers and Settings lock the same directory across atomic replacements.
+    fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        settings = load(path)
+        if sys.argv[1] == "store":
+            capture(kind, data, settings)
+            return 0
+        if sys.argv[1] == "list":
+            return listing(settings, config)
+        if len(sys.argv) == 4:
+            return entry(sys.argv[1], sys.argv[2], sys.argv[3], settings, config)
+        return manage(sys.argv[1], path, settings, request)
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+        sys.exit(1)
