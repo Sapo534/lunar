@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
@@ -16,6 +17,7 @@ PopupWindow {
     property bool open: false
     property bool hold: false      // true на время скриншота: отпускаем grab, чтобы не закрыться
     property int tab: 0
+    onTabChanged: calendar.contentY = 0
     signal requestClose()
 
     // ── календарь ──
@@ -29,22 +31,30 @@ PopupWindow {
         return new Date(f.getFullYear(), f.getMonth(), 1 - off + i)
     }
 
-    property date viewMonth: firstOfMonth(new Date())
-    property string selected: fmtDate(new Date())
+    property date selection: new Date()
+    readonly property date viewMonth: firstOfMonth(selection)
+    readonly property string selected: fmtDate(selection)
     readonly property string today: fmtDate(new Date(svc.nowMs))
 
+    function moveMonth(delta: int) {
+        const year = selection.getFullYear()
+        const month = selection.getMonth() + delta
+        const last = new Date(year, month + 1, 0).getDate()
+        selection = new Date(year, month, Math.min(selection.getDate(), last), 12)
+    }
+
     onOpenChanged: if (open) {
-        const n = new Date()
-        viewMonth = firstOfMonth(n)
-        selected = fmtDate(n)
+        selection = new Date()
+        calendar.contentY = 0
+        clockPage.contentY = 0
     }
 
     anchor.window: barWindow
     anchor.rect.x: barWindow.popupX(centerX, width)
     anchor.rect.y: barWindow.popupY(height)
 
-    implicitWidth: 400
-    implicitHeight: 580
+    implicitWidth: barWindow.screen ? Math.min(400, barWindow.screen.width - 24) : 400
+    implicitHeight: barWindow.screen ? Math.min(580, barWindow.screen.height - barWindow.height - 24) : 580
     visible: open || card.opacity > 0.01
     color: "transparent"
 
@@ -118,15 +128,24 @@ PopupWindow {
                 onClicked: cp.svc.dismiss()
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
-            StackLayout {
+            Flickable {
+                id: calendar
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: cp.tab
+                clip: true
+                contentWidth: width
+                contentHeight: cp.tab === 0 ? Math.max(height, planner.implicitHeight) : height
+                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollBar.vertical: Controls.ScrollBar {}
 
                 // ════════ CALENDAR + PLANNER ════════
                 ColumnLayout {
+                    id: planner
+                    visible: cp.tab === 0
+                    anchors.fill: parent
+                    anchors.rightMargin: calendar.contentHeight > calendar.height ? 10 : 0
                     spacing: 8
 
                     RowLayout {
@@ -136,7 +155,7 @@ PopupWindow {
                         Btn {
                             label: "‹"
                             implicitWidth: 28
-                            onClicked: cp.viewMonth = new Date(cp.viewMonth.getFullYear(), cp.viewMonth.getMonth() - 1, 1)
+                            onClicked: cp.moveMonth(-1)
                         }
                         Item { Layout.fillWidth: true }
                         Text {
@@ -150,16 +169,12 @@ PopupWindow {
                         Item { Layout.fillWidth: true }
                         Btn {
                             label: I18n.t("TODAY")
-                            onClicked: {
-                                const n = new Date()
-                                cp.viewMonth = cp.firstOfMonth(n)
-                                cp.selected = cp.fmtDate(n)
-                            }
+                            onClicked: cp.selection = new Date()
                         }
                         Btn {
                             label: "›"
                             implicitWidth: 28
-                            onClicked: cp.viewMonth = new Date(cp.viewMonth.getFullYear(), cp.viewMonth.getMonth() + 1, 1)
+                            onClicked: cp.moveMonth(1)
                         }
                     }
 
@@ -225,16 +240,16 @@ PopupWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: cp.selected = cell.key
+                                    onClicked: cp.selection = cell.d
                                 }
                             }
                         }
                     }
 
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
                     Text {
-                        text: I18n.t("PLANNER") + " · " + I18n.shortDate(new Date(cp.selected + "T00:00:00"))
+                        text: I18n.t("PLANNER") + " · " + I18n.shortDate(cp.selection)
                         color: Theme.muted
                         font.family: "monospace"
                         font.letterSpacing: 1.4
@@ -244,6 +259,8 @@ PopupWindow {
                     Flickable {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.preferredHeight: 64
+                        Layout.minimumHeight: 64
                         clip: true
                         contentWidth: width
                         contentHeight: evCol.implicitHeight
@@ -319,10 +336,13 @@ PopupWindow {
                 // ════════ CLOCK + TIMER + ALARMS ════════
                 Flickable {
                     id: clockPage
+                    visible: cp.tab === 1
+                    anchors.fill: parent
                     clip: true
                     contentWidth: width
                     contentHeight: clockCol.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
+                    Controls.ScrollBar.vertical: Controls.ScrollBar {}
 
                     ColumnLayout {
                         id: clockCol
@@ -338,7 +358,7 @@ PopupWindow {
                             font.bold: true
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: Theme.border }
+                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.border }
 
                         // ── таймер ──
                         Text {
@@ -374,7 +394,7 @@ PopupWindow {
                         Rectangle {
                             Layout.fillWidth: true
                             visible: cp.svc.timerActive
-                            height: 4
+                            implicitHeight: 4
                             radius: 2
                             color: Theme.track
 
@@ -428,7 +448,7 @@ PopupWindow {
                             Item { Layout.fillWidth: true }
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: Theme.border }
+                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: Theme.border }
 
                         // ── будильники ──
                         Text {

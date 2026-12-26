@@ -150,6 +150,25 @@ def test_compact_choices_and_long_profile(desktop: Desktop) -> None:
         editor.expect(open=False, index=1, page=1, dirty=True)
 
 
+@pytest.mark.parametrize("zone", ["America/Los_Angeles", "Pacific/Auckland"])
+def test_calendar_month_and_event(desktop: Desktop, zone: str) -> None:
+    desktop.env["TZ"] = zone
+    shutil.copy(ROOT / "tests/qml/calendar.qml", desktop.app)
+    page = desktop.app / "clock/ClockPopup.qml"
+    page.write_text(page.read_text().replace(
+        "id: cp\n", "id: cp\n    property alias testText: evText\n    property alias testAdd: addEv\n"
+    ))
+    with desktop.run("calendar") as calendar:
+        for day, delta, expected in [
+            ("2027-01-31", 1, "2027-02-28"), ("2026-03-15", 1, "2026-04-15"),
+            ("2026-12-31", 1, "2027-01-31"), ("2027-01-01", -1, "2026-12-01"),
+            ("2028-03-31", -1, "2028-02-29"), ("2028-01-31", 1, "2028-02-29"),
+        ]:
+            assert calendar.call("move", day, str(delta)) == f"{expected} {expected[:8]}01"
+        calendar.call("add")
+        calendar.expect(saved="2028-02-29")
+
+
 @pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")
 def test_display_confirmation_and_editor_crash(desktop: Desktop) -> None:
     home = desktop.config.parent
