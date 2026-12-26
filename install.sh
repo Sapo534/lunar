@@ -62,7 +62,7 @@ for pkg in "${packages[@]}"; do
   [[ ${selected[$pkg]:-} ]] || continue
   targets+=("$pkg")
   case "$pkg" in
-    btop|dunst|wofi) dependencies+=("$pkg") ;;
+    btop|dunst|fish|wofi) dependencies+=("$pkg") ;;
     fastfetch) dependencies+=(fastfetch ttf-jetbrains-mono-nerd) ;;
     kitty) dependencies+=(kitty fish ttf-jetbrains-mono-nerd) ;;
     hypr)
