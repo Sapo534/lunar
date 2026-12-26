@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.5.4
+## Running v0.6.0
 
 [Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
 Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
@@ -29,7 +29,7 @@ an application fills the command field for review. Saving and running it are
 separate actions. See [VPN controls and storage](lunar-vpn.md#quick-controls-and-settings).
 
 The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-controls)
-are proposals for later versions. In 0.5.4, switching servers and checking
+are proposals for later versions. In 0.6.0, switching servers and checking
 the tunnel require a user action.
 
 **Statistics** shows the current session from the panel's shared TUN sampler.
@@ -65,11 +65,7 @@ default. **Apply** (`Ctrl+S`) saves the appearance and language draft. **Cancel*
 (`Esc`) or closing the window discards unapplied changes. [Displays](#displays)
 uses a separate draft and confirmation step.
 
-## Appearance profiles (v0.6.0 development)
-
-Profiles are available in the development checkout. The editor still displays
-0.5.4 in the sidebar. The [wallpaper palette generator](#generate-a-palette-from-a-wallpaper)
-is also available in this checkout.
+## Appearance profiles (v0.6.0)
 
 In **Appearance**, choose a profile below the theme tiles. **Nightfall** sets
 the dark theme and a top panel with workspace dots. **Daybreak** sets the
@@ -377,8 +373,8 @@ or cleared. Unrelated edits remain available.
 
 ### Generate a palette from a wallpaper
 
-In the 0.6.0 development checkout, open **Wallpapers**, choose a display and
-select an image. Once the preview loads, click **Generate palette**. Lunar
+Open **Wallpapers**, choose a display and select an image. Once the preview
+loads, click **Generate palette**. Lunar
 uses the full image, including areas cropped by the selected fit. The chosen
 display determines the source image; the palette applies to all screens.
 
@@ -647,13 +643,8 @@ content for testing. Never test retention changes on live history.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.6.0. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
-
-### Profile transfer (v0.6.0)
-
-Profile import was verified on a second physical machine. Automated tests cover
-export, simulated display assignments and missing fonts, icons and cursors.
 
 ### Shortcuts and system settings (v0.7–v0.8)
 

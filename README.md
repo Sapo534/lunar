@@ -26,19 +26,18 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | --- | --- |
 | [Panel](docs/lunar-settings.md#shell-controls) | Move the bar to the top or bottom, drag nine widgets into order, and choose workspace indicators and title text. |
 | [Appearance and Palette](docs/lunar-settings.md#appearance-and-palette) | Pick Light, Dark or Custom. Edit colors with hex values or RGB sliders. |
-| [Appearance profiles](docs/lunar-settings.md#appearance-profiles-v060-development) (0.6.0 development) | Save a named draft, try Nightfall or Daybreak, or [export and preview a portable JSON profile](docs/lunar-settings.md#profile-import-and-export). |
+| [Appearance profiles](docs/lunar-settings.md#appearance-profiles-v060) | Save a named draft, try Nightfall or Daybreak, or [export and preview a portable JSON profile](docs/lunar-settings.md#profile-import-and-export). |
 | [Windows and Animations](docs/lunar-settings.md#animations) | Adjust gaps, borders, blur, opacity and Bézier curves. Choose Dwindle or Master and set pointer focus. |
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
-| [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. In 0.6.0 development, [generate an editable palette](docs/lunar-settings.md#generate-a-palette-from-a-wallpaper) from the preview. |
+| [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display, or [generate an editable palette](docs/lunar-settings.md#generate-a-palette-from-a-wallpaper) from the preview. |
 | [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
-| [Clipboard history](docs/lunar-settings.md#clipboard-history-v060) (0.6.0 development) | Set retention and exclusions, mask sensitive previews and choose a separate Images tab. Browse dated cards with `Super+Shift+V`. Requires the `hypr` capture helper. |
+| [Clipboard history](docs/lunar-settings.md#clipboard-history-v060) | Set retention and exclusions, mask sensitive previews and choose a separate Images tab. Browse dated cards with `Super+Shift+V`. Requires the `hypr` capture helper. |
 | [VPN](docs/lunar-vpn.md) | Manage subscriptions, exceptions, favorites and security with the optional `vpn` package. VPN actions apply immediately. |
 
-**Moving an appearance to another machine?** In the 0.6.0 development
-checkout, choose **Appearance → Export profile**. The JSON includes unsaved
-visual edits. On the other machine, choose **Import profile**, check the
-palette and missing resources, then **Preview profile → Apply**. Wallpapers
-and display assignments stay local.
+**Moving an appearance to another machine?** Choose **Appearance → Export profile**.
+The JSON includes unsaved visual edits. On the other machine, choose
+**Import profile**, check the palette and missing resources, then
+**Preview profile → Apply**. Wallpapers and display assignments stay local.
 
 **Display changes have a separate confirmation step.** Choose **Test layout**
 and select **Keep** within 15 seconds. A separate process restores the previous
@@ -62,7 +61,7 @@ the settings editor uses Qt 6, Quickshell and Python 3.
 **Review the dry run first.** A full install links every package in
 [`.packages`](.packages), including Hyprland keybindings and startup programs.
 The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
-starts two clipboard watchers. **Upgrading to the 0.6.0 development checkout?**
+starts two clipboard watchers. **Upgrading to 0.6.0?**
 Relink `hypr` and `quickshell` and start a new Hyprland session. Old watchers
 ignore the new rules. If the existing history exceeds the default 50 entries,
 new captures pause. Raise the limit or confirm removal of the excess in
@@ -119,13 +118,14 @@ Profile encryption and the host-wide kill switch both start off.
 disconnect remote sessions and blocks direct traffic even when Xray stops.**
 Use `xray-servers lock off` locally to restore normal routing.
 
-Version 0.5.4 keeps tunnel diagnostics available when profiles are locked,
+Version 0.6.0 keeps tunnel diagnostics available when profiles are locked,
 reports unreadable bypass lists and shows subscription refresh errors in
-**Details**. From 0.5.3, update the checkout after saving any open drafts.
-From 0.5.2, relink `quickshell` and `vpn` for the new UI and commands.
-From earlier versions, also update the system helpers and reapply a trusted
-server. Read the [VPN setup and recovery guide](docs/lunar-vpn.md)
-first, including the new device IDs, DNS policy and limitations.
+**Details**. From 0.5.3 or 0.5.4, save any open drafts, update the checkout
+and relink `hypr` and `quickshell` as described under [Installation](#installation).
+From 0.5.2, also relink `vpn` for the VPN UI and commands. From earlier
+versions, update the system helpers and reapply a trusted server. Read the
+[VPN setup and recovery guide](docs/lunar-vpn.md) first, including the new
+device IDs, DNS policy and limitations.
 
 ## Shortcuts
 

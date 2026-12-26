@@ -1,4 +1,4 @@
-# Lunar VPN 0.5.4
+# Lunar VPN 0.6.0
 
 Lunar VPN manages a system Xray service from **Control Center → VPN**.
 The selected server and firewall affect the host. Use a local session for
@@ -138,14 +138,20 @@ action interrupts the session. CLI equivalents are `xray-servers traffic on`,
 
 ## Install or upgrade
 
-From **0.5.3**, save any open drafts and update the checkout. The patch changes
-existing files in `quickshell` and `vpn`. With those packages already linked,
-no relink, migration, new dependency, system helper update or service restart
-is required. No settings are reset.
+From **0.5.4**, save any open drafts and update the checkout. Relink `hypr`
+and `quickshell` for the clipboard helper and its settings page, then start
+a new Hyprland session. Install `python-pillow` if the installer did not
+provide it; it supplies image previews. No system helper update, Xray restart
+or VPN setting migration is required. See [Clipboard history](lunar-settings.md#clipboard-history-v060)
+before upgrading a history larger than 50 entries.
 
-From **0.5.2** (`07b0cf5`), relink the `quickshell` and `vpn` packages
-as in step 2 to include all new QML files. No system helper update, new
-dependency or Xray restart is required for this UI upgrade.
+The **0.5.4** patch changed existing files in `quickshell` and `vpn`; no
+relink, migration, new dependency, system helper update or service restart was
+required for that patch alone. No settings are reset.
+
+From **0.5.2** (`07b0cf5`), also relink the `vpn` package as in step 2 to
+include all new VPN QML files; follow the 0.6.0 `hypr` and `quickshell` steps
+above. No system helper update or Xray restart is required for the UI upgrades.
 
 1. Install a recent Xray with TUN support, `/usr/bin/xray` and `xray.service`
    with `CAP_NET_ADMIN` (e.g. `xray-bin` on Arch). Lunar uses systemd, sudo,
@@ -272,7 +278,7 @@ still writes a plaintext cache when explicitly invoked.
 ## Design for future VPN controls
 
 The 0.5.3 design work covers the following proposals. Implementation is
-deferred. Version 0.5.4 has no dedicated panel widget, VPN notifications,
+deferred. Version 0.6.0 has no dedicated panel widget, VPN notifications,
 background HTTPS checks or automatic server changes.
 
 ### Panel widget and quick actions

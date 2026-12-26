@@ -133,7 +133,10 @@ Future implementation, with no target version assigned:
 
 ## v0.6.0 — Personalization+
 
-- [x] Save and switch between [named appearance profiles and built-in presets](lunar-settings.md#appearance-profiles-v060-development).
+Development closed on 2026-12-26. See the [settings guide](lunar-settings.md) for
+usage and upgrade details.
+
+- [x] Save and switch between [named appearance profiles and built-in presets](lunar-settings.md#appearance-profiles-v060).
 - [x] [Export a portable profile](lunar-settings.md#profile-import-and-export) to one file. Validate and preview it on import.
 - [x] Verify profile transfer on a second physical machine with different
       displays, fonts and cursor themes. Automated tests use isolated homes.
