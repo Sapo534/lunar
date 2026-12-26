@@ -144,17 +144,19 @@ Future implementation, with no target version assigned:
 
 See the [interaction and storage design](lunar-settings.md#clipboard-history-v060).
 
-- [ ] Configure history capacity and exclusions in Lunar Settings. Apply
+- [x] Configure history capacity and exclusions in Lunar Settings. Apply
       exclusions before saving text, images or metadata.
-- [ ] Handle existing histories larger than 50 entries. Show the number of
+- [x] Handle existing histories larger than 50 entries. Show the number of
       entries at risk and require confirmation before enforcing a smaller limit.
-- [ ] Mask potentially sensitive entries with slowly drifting, blinking dots
+- [x] Mask potentially sensitive entries with slowly drifting, blinking dots
       in theme colors. First activation reveals the tile; the next copies it.
-- [ ] Show text and image previews in a responsive Pinterest-style masonry
+- [x] Show text and image previews in a responsive Pinterest-style masonry
       layout. Offer a separate Images tab as a display preference.
-- [ ] Record capture times. Group history by local day and subdivide today by hour.
-- [ ] Add sorting and filters alongside search in the history popup.
-- [ ] Test privacy, retention, image copying, date boundaries and keyboard
+- [x] Record capture times. Group history by local day and subdivide today by hour.
+- [x] Add sorting and filters alongside search in the history popup.
+- [x] Test capture exclusions, retention, concurrent writers, image storage
+      and removal confirmation with a private database and synthetic input.
+- [x] Test masked previews, image copying, date boundaries and keyboard
       navigation with synthetic history and an isolated clipboard.
 
 ## v0.7 — Keybindings

@@ -527,6 +527,113 @@ writer mid-transaction can leave mixed versions; check the saved settings and
 reapply the affected integrations. Direct edits to `settings.json` refresh the
 UI; native generation runs only when saving through Lunar.
 
+## Clipboard History (v0.6.0)
+
+Open the panel button or press `Super+Shift+V` to browse the existing
+`cliphist` database. With the Lunar capture helper installed, the popup
+shows a responsive grid of text and image previews. Exclusions affect
+future captures only. They never remove previously stored entries.
+
+### Installation and upgrades
+
+The `hypr` package now requires Python 3 and `python-pillow` for thumbnails. Relink
+`hypr` and `quickshell` with the installer and start a new Hyprland session.
+The [startup commands](../hypr/.config/hypr/config/autostart.lua) run
+`wl-paste --watch` for text and images with the same
+[`lunar-clipboard` helper](../hypr/.local/bin/lunar-clipboard). A config reload
+does not replace existing watchers. Do not run another clipboard manager or
+an independent `cliphist store` watcher alongside Lunar: those writers bypass
+both the exclusions and the retention lock. Without the helper and page files
+the editor hides this section. Missing helpers cannot capture new entries.
+Standalone `quickshell` installations without the helper or a clipboard
+rules file retain the original **unmasked** text list. A failed read in the
+managed popup never falls back to the original list.
+
+Older versions placed `--max-items 50` after `store`, which `cliphist` 0.7.0
+ignores. The actual history may contain up to the default 750 entries or a
+custom limit. Lunar checks the number of IDs before writing. If the count is
+above the saved limit, **new captures are skipped** until the count is back
+within the limit. Skipped captures cannot be recovered. At or below the limit,
+`cliphist --max-items N store` handles deduplication and normal eviction. The
+explicit Lunar limit takes precedence over `cliphist`'s configured maximum.
+
+### Lunar Settings → Clipboard history
+
+1. Choose a maximum from 1 to 10,000 (default 50). To keep an oversized
+   history, choose at least the displayed count. **Save rules** applies
+   independently of the appearance draft. It never deletes entries.
+2. To discard excess entries, save the desired limit and choose **Review
+   removal**. Check the number of oldest entries to remove. **Cancel** keeps
+   everything. **Confirm deletion** is irreversible. Lunar rechecks the
+   saved rules and ordered IDs under the same lock as both watchers. If
+   they changed, refresh and review again. Deletions use `cliphist delete`
+   one ID at a time; an interruption may leave a partially pruned history.
+   Refresh to check the remaining count before retrying.
+3. **Reset rules → Save rules** restores defaults without clearing history.
+   Refresh or leave the page to discard unsaved clipboard edits. The count
+   is a snapshot; refresh after external changes.
+
+Text and images are enabled by default. `wl-paste` events marked sensitive,
+empty selections and unknown states are always skipped. The optional
+sensitive-text detector is on by default and checks for common password,
+token and key assignments, authorization headers, private key headers and
+some proxy URLs. Detection can miss secrets or exclude ordinary text.
+Images are not scanned for text. Additional phrases are literal, case
+insensitive substrings of the complete UTF-8 text, one per line (up to 32
+phrases of 128 printable characters). There are no regular expressions or
+shell expansions. Invalid UTF-8 text, text over 8 MiB and images over 64 MiB
+are skipped. Filtering happens before invoking `cliphist` or writing metadata.
+
+**Mask sensitive previews** is independent of capture exclusions and starts
+on. **Use static dots for reduced motion** and **Show images in a separate
+tab** start off. Save rules and reopen the popup to apply display changes.
+These options never change the stored entries.
+
+The private `$XDG_CONFIG_HOME/lunar/clipboard.json` (default
+`~/.config/lunar/clipboard.json`, mode 0600) stores `version: 1`, `limit`,
+`excludeText`, `excludeImages`, `excludeSensitive`, `patterns`, `maskSensitive`,
+`separateImages` and `reducedMotion`. Older files use defaults for the three
+display options until the next save. The rules are plain text; use identifying phrases
+instead of actual secrets. They stay out of appearance profiles, the preview
+socket and `settings.json`. Missing settings use defaults. Invalid or linked
+settings, failed history reads and missing `cliphist` block captures. Repair
+the file or move it aside to restore defaults, check dependencies and refresh.
+
+### Clipboard previews and navigation (v0.6.0)
+
+Search visible text previews, sort by newest or oldest and narrow results by
+type, local date or sensitivity. In separate mode, **Text** and **Images**
+tabs replace the type filter. Today's groups show local hours. The popup
+regroups at midnight and on reopen. Undated entries appear last under
+**Unknown date** in database order or its reverse.
+
+Use Up and Down in search to move through the results. Click or press Enter
+to copy the original entry via `wl-copy`. Escape closes the popup. A field
+of drifting, blinking dots covers sensitive entries. The first activation
+reveals just that preview; activate the same visible tile again to copy.
+Moving away, scrolling it out of view, filtering, sorting, switching tabs or
+closing hides it again. Masked values are omitted from the list response,
+search matches and accessibility labels. Older truncated text without a
+recorded sensitivity flag is masked conservatively. **Masking only protects
+the preview**. The original remains readable in `cliphist`. Detection can
+miss secrets. If history or rules change while browsing, refresh the popup
+before copying. The helper rechecks the snapshot before decoding an ID.
+
+Visible images load one thumbnail at a time in memory, up to 360 × 360 px.
+Pillow decodes the first frame of PNG, JPEG, GIF, BMP or WebP images. Missing
+Pillow, unsupported or damaged files and images over 32 million pixels can
+leave a placeholder. Copying still uses the original bytes. Lunar never
+saves thumbnail files or clipboard contents to its settings or logs.
+
+`$XDG_CACHE_HOME/lunar/clipboard-index.json` (default
+`~/.cache/lunar/clipboard-index.json`, mode 0600) stores database identity
+and capture time in Unix milliseconds, type and sensitivity by `cliphist`
+ID. The helper reconciles IDs on capture, history reads and confirmed
+trimming. External deletion and clearing are reflected on the next read.
+Deleting this cache loses the dates; there is no timestamp inference from
+IDs. Resetting rules keeps the dates. Use a private database and synthetic
+content for testing. Never test retention changes on live history.
+
 ## Planned features
 
 The [roadmap](TODO.md) tracks work after v0.5.4. Keep navigation and drafts in
@@ -536,62 +643,6 @@ QML. Render only owned files and give each integration an opt-out.
 
 Verify [profile transfer](#profile-import-and-export) on a second physical
 machine with different displays and fonts.
-
-### Clipboard History (v0.6.0)
-
-Keep the panel button and `Super+Shift+V` as entry points. Today, Hyprland
-starts separate `wl-paste` watchers for text and images. Both write to the
-same `cliphist` database. `bar/ClipboardPopup.qml` currently reads only the
-numeric ID and preview from `cliphist list`.
-
-**Current retention issue:** the [startup commands](../hypr/.config/hypr/config/autostart.lua)
-use `cliphist store --max-items 50`. With `cliphist` 0.7.0 the option after
-`store` is ignored. The default is 750 entries without a local override.
-In an isolated database, all 120 synthetic entries remained. The first
-subsequent write with `cliphist --max-items 50 store` reduced the total to 50.
-Before changing either watcher, account for existing entries and ask for
-confirmation before pruning. Never test this transition on a live history.
-
-**Lunar Settings → Clipboard History**
-
-- Make the maximum entry count configurable, keeping 50 as the default.
-  Explain how many older entries a smaller limit would discard and confirm
-  before pruning. Reset restores preferences without clearing history.
-- Let users exclude content by type, sensitivity or text pattern. Check
-  exclusions before storing an entry, thumbnail or timestamp. Apply the same
-  rules to both watchers. Changes affect future captures; explain that
-  existing entries remain until removed or expired.
-- Configure masking independently of exclusions. Offer image previews
-  alongside text or in a separate **Images** tab. Changing the view must
-  preserve stored entries. Keep history and private rules out of appearance
-  profile exports.
-
-**History popup**
-
-- Use a responsive Pinterest-style masonry grid with variable-height tiles.
-  Preserve image aspect ratios, load visible thumbnails on demand and copy
-  the original data. Keep search, sort order (newest or oldest first) and
-  filters (type, date and sensitivity) available in the popup.
-- Group tiles under local calendar dates. Split **Today** into hourly
-  sections. Recompute groups at midnight and on reopening. Record capture
-  time when storing an entry; never infer it from the ID. Put older entries
-  without timestamps under **Unknown date**. Keep metadata in sync with
-  deduplication, eviction, deletion and clearing.
-- Cover potentially sensitive previews with opaque spoilers made of
-  theme-colored dots that drift slowly in random directions and blink at
-  irregular intervals. Stop animation offscreen and use static dots for
-  reduced motion. The first click or Enter reveals only that tile without
-  copying. A second activation of the same visible entry copies it. Ordinary
-  tiles copy on the first activation. Mask again on close or a view change.
-- Explain that detection can miss sensitive data and masking protects only
-  the preview. Keep hidden values out of search matches, tooltips and
-  accessibility labels. Never log clipboard contents.
-
-Test with synthetic text and images, a private history database and a stub
-clipboard. Verify excluded entries leave no artifacts, masked items require
-two distinct activations, and tab changes, sorting and tile reuse cannot
-reveal or copy another entry. Cover midnight, missing dates, limit changes
-and keyboard navigation in both languages.
 
 ### Shortcuts and system settings (v0.7–v0.8)
 
@@ -624,6 +675,16 @@ light and dark palettes in `defaults/install.py` with `Theme.qml`. Keep those
 values in sync when changing a built-in palette.
 Synthetic PNGs exercise palette generation, contrast, preview, cancellation,
 manual edits, saving and transparent input in the offscreen editor.
+`tests/test_clipboard.py` runs real `cliphist` with disposable configuration
+and cache directories, synthetic text and a PNG. It checks filtering, exact
+image recovery, deduplication, concurrent captures, legacy retention, stale
+confirmation and invalid rules. The offscreen editor test checks rule edits,
+reset and deletion confirmation in isolation from appearance drafts.
+`tests/qml/clipboard.qml` exercises the popup content offscreen with
+Qt key and pointer events and a stub `wl-copy`. Tests cover masked search,
+reveal and copy, dates across midnight, scrolling, sorting, filtering, tabs
+and copying original bytes. They skip without `cliphist`; thumbnail tests
+also need Pillow. No live clipboard or watchers are used.
 `tests/test_appearance.py` checks profile validation, file replacement and
 rollback on failure.
 `tests/test_personalization.py` checks resource discovery, native output,

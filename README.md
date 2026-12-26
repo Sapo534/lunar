@@ -31,6 +31,7 @@ draft. **Cancel** (`Esc`) or closing the window discards pending edits.
 | [Applications and Desktop styles](docs/lunar-settings.md#desktop-integrations) | Sync colors with Kitty, Wofi, Dunst, GTK and Qt. Set fonts, icons, cursors and notification geometry. |
 | [Wallpapers](docs/lunar-settings.md#wallpapers) | Choose an image and fit per display. In 0.6.0 development, [generate an editable palette](docs/lunar-settings.md#generate-a-palette-from-a-wallpaper) from the preview. |
 | [Displays](docs/lunar-settings.md#displays) | Drag monitors into place and select a mode, refresh rate, rotation, scale, HDR or VRR where supported. |
+| [Clipboard history](docs/lunar-settings.md#clipboard-history-v060) (0.6.0 development) | Set retention and exclusions, mask sensitive previews and choose a separate Images tab. Browse dated cards with `Super+Shift+V`. Requires the `hypr` capture helper. |
 | [VPN](docs/lunar-vpn.md) | Manage subscriptions, exceptions, favorites and security with the optional `vpn` package. VPN actions apply immediately. |
 
 **Moving an appearance to another machine?** In the 0.6.0 development
@@ -61,9 +62,13 @@ the settings editor uses Qt 6, Quickshell and Python 3.
 **Review the dry run first.** A full install links every package in
 [`.packages`](.packages), including Hyprland keybindings and startup programs.
 The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
-starts `cliphist` for text and images. **History can exceed 50 entries.**
-With `cliphist` 0.7.0 the current startup commands ignore the requested
-limit. See [clipboard retention](docs/lunar-settings.md#clipboard-history-v060).
+starts two clipboard watchers. **Upgrading to the 0.6.0 development checkout?**
+Relink `hypr` and `quickshell` and start a new Hyprland session. Old watchers
+ignore the new rules. If the existing history exceeds the default 50 entries,
+new captures pause. Raise the limit or confirm removal of the excess in
+[Clipboard history](docs/lunar-settings.md#clipboard-history-v060).
+Image previews use `python-pillow`. Masking protects only the popup preview.
+Activate a masked entry once to reveal it and again to copy it.
 
 ```sh
 git clone https://github.com/Sapo534/lunar.git ~/Lunar
