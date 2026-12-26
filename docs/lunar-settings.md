@@ -135,6 +135,10 @@ To try a profile on a second machine:
 To undo an applied import, switch back to another profile or restore your
 previous settings, and remove the imported profile if desired.
 
+Profile import and application were verified on a second physical machine on
+2026-12-26. Automated tests cover resource fallbacks and simulated display
+assignments.
+
 Files contain the visual settings listed above, including the names of
 desktop resources. Install resources separately. If a font is unavailable,
 the preview and new profile keep the local font and size. Missing icon themes
@@ -648,8 +652,8 @@ QML. Render only owned files and give each integration an opt-out.
 
 ### Profile transfer (v0.6.0)
 
-Verify [profile transfer](#profile-import-and-export) on a second physical
-machine with different displays and fonts.
+Profile import was verified on a second physical machine. Automated tests cover
+export, simulated display assignments and missing fonts, icons and cursors.
 
 ### Shortcuts and system settings (v0.7–v0.8)
 
