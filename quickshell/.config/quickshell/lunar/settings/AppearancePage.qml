@@ -117,6 +117,7 @@ ColumnLayout {
         Layout.fillWidth: true
         columns: page.width < 460 ? 1 : 2
         Choice {
+            id: profileChoice
             readonly property int selection: profiles.personal >= 0
                 ? profiles.presets.length + profiles.personal : profiles.preset
             Accessible.name: I18n.t("Appearance profile")
@@ -129,6 +130,9 @@ ColumnLayout {
             Component.onCompleted: currentIndex = selection
             displayText: selection < 0 ? I18n.t("Choose a profile…")
                 : profiles.modified ? I18n.t("%1 (modified)").arg(currentText) : currentText
+            FontMetrics { id: metrics; font: profileChoice.font }
+            suffix: selection >= 0 && profiles.modified && metrics.advanceWidth(displayText) > availableWidth
+                ? I18n.t("%1 (modified)").arg("") : ""
             onActivated: index => profiles.choose(index)
         }
         ActionButton {

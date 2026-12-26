@@ -45,12 +45,22 @@ Singleton {
     readonly property color accentMuted: Qt.tint(accentText, Qt.alpha(accent, 0.28))
     readonly property color accentError: Qt.tint(accentText, Qt.alpha(error, 0.55))
 
-    function contrastText(c) {
+    function luminance(c) {
         function linear(v) {
             return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
         }
-        const luminance = 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
-        return luminance > 0.179 ? "#101010" : "#ffffff"
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    function contrastText(c) {
+        return luminance(c) > 0.179 ? "#101010" : "#ffffff"
+    }
+
+    function readable(foreground: color, backgroundColor: color, minimum: real): color {
+        const a = luminance(foreground) + 0.05
+        const b = luminance(backgroundColor) + 0.05
+        if (Math.max(a, b) / Math.min(a, b) >= minimum) return foreground
+        return b > 0.229 ? "#000000" : "#ffffff"
     }
 
     function valid(value) {

@@ -111,6 +111,45 @@ def desktop() -> Iterator[Desktop]:
         yield Desktop(Path(home))
 
 
+def test_compact_choices_and_long_profile(desktop: Desktop) -> None:
+    shutil.copy(ROOT / "tests/qml/choices.qml", desktop.app)
+    window = desktop.app / "settings/SettingsWindow.qml"
+    window.write_text(window.read_text().replace(
+        "id: window\n", "id: window\n    property alias testNavigation: navigation\n"
+        "    property alias testProfile: appearance.testProfile\n"
+    ))
+    appearance = desktop.app / "settings/AppearancePage.qml"
+    appearance.write_text(appearance.read_text().replace(
+        "id: page\n", "id: page\n    property alias testProfile: profileChoice\n"
+    ))
+    name = "Long personal appearance profile for the desktop"
+    snapshot = dict(theme="dark", panel={}, hyprland={}, animations={}, notifications={}, toolkits={})
+    desktop.settings.write_text(json.dumps({"appearanceProfiles": {
+        "version": 1, "selected": f"user:{name}", "items": [{"name": name, "settings": snapshot}]
+    }}))
+    with desktop.run("choices") as editor:
+        editor.expect(shortened=True, label=f"Profile: {name}")
+        editor.call("focus")
+        editor.call("key", "Space")
+        editor.expect(open=True, inside=True, highlighted=0)
+        editor.call("hover")
+        editor.call("key", "End")
+        editor.expect(highlighted=9, inView=True)
+        editor.call("resize")
+        editor.expect(inside=True, inView=True)
+        editor.call("key", "Home")
+        editor.call("key", "Down")
+        editor.call("key", "Return")
+        editor.expect(open=False, page=1, index=1, title="Palette")
+        editor.call("language")
+        editor.expect(index=1, title="Палитра", dirty=True)
+        editor.call("key", "Space")
+        editor.expect(open=True, highlighted=1)
+        editor.call("key", "Up")
+        editor.call("key", "Escape")
+        editor.expect(open=False, index=1, page=1, dirty=True)
+
+
 @pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")
 def test_display_confirmation_and_editor_crash(desktop: Desktop) -> None:
     home = desktop.config.parent

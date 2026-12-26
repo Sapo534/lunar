@@ -10,7 +10,16 @@ import "../services"
 Window {
     id: window
     required property bool previewConnected
-    readonly property bool narrow: width < 780 || height < (hasVpn ? 660 : 620)
+    FontMetrics {
+        id: navigationFont
+        font.family: "monospace"
+        font.pixelSize: 13
+        font.bold: true
+    }
+    // Outer margins, delegate padding, icon and spacing.
+    readonly property int sidebarWidth: Math.min(320, Math.max(220, 32 + 24 + 22 + 12
+        + Math.ceil(Math.max(...pages.map(item => navigationFont.advanceWidth(I18n.t(item.title)))))))
+    readonly property bool narrow: width < sidebarWidth + 560 || height < (hasVpn ? 660 : 620)
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
@@ -137,7 +146,7 @@ Window {
 
         Rectangle {
             visible: !window.narrow
-            Layout.preferredWidth: 220
+            Layout.preferredWidth: window.sidebarWidth
             Layout.fillHeight: true
             color: Theme.surface
 
@@ -224,13 +233,16 @@ Window {
             spacing: 0
 
             Choice {
+                id: navigation
                 visible: window.narrow
                 Layout.fillWidth: true
                 Layout.topMargin: 12
                 Layout.leftMargin: window.margin
                 Layout.rightMargin: window.margin
                 model: window.pages.map(item => I18n.t(item.title))
-                currentIndex: window.page
+                readonly property int section: window.page
+                onModelChanged: currentIndex = window.page
+                onSectionChanged: currentIndex = section
                 displayText: model[window.page] ?? ""
                 onActivated: index => window.page = index
                 Accessible.name: I18n.t("Settings")
