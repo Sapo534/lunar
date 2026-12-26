@@ -19,7 +19,7 @@ Window {
     // Outer margins, delegate padding, icon and spacing.
     readonly property int sidebarWidth: Math.min(320, Math.max(220, 32 + 24 + 22 + 12
         + Math.ceil(Math.max(...pages.map(item => navigationFont.advanceWidth(I18n.t(item.title)))))))
-    readonly property bool narrow: width < sidebarWidth + 560 || height < (hasVpn ? 660 : 620)
+    readonly property bool narrow: width < sidebarWidth + 560 || height < (hasVpn ? 660 : 620) + (hasClipboard ? 48 : 0)
     readonly property int margin: narrow ? 16 : 32
     readonly property var pages: [
         { title: "Appearance", icon: "appearance", hint: "Choose a theme for the Lunar interface." },
@@ -33,6 +33,16 @@ Window {
         { title: "Displays", icon: "displays", hint: "Drag active displays to arrange them. Test and confirm this layout separately." },
         { title: "Panel", icon: "panel", hint: "Preview the panel on all displays. Some widgets appear only when in use." }
     ].concat(hasVpn ? [{ title: "VPN", icon: "vpn", hint: "VPN actions take effect immediately, independently of appearance changes." }] : [])
+     .concat(hasClipboard ? [{ title: "Clipboard history", icon: "clipboard", hint: "Clipboard rules are saved separately. Changes affect future captures only." }] : [])
+    property bool hasClipboard: false
+    readonly property bool clipboardPage: hasClipboard && page === pages.length - 1
+    readonly property bool separatePage: vpnPage || clipboardPage
+    Process {
+        running: true
+        command: ["test", "-x", Quickshell.env("HOME") + "/.local/bin/lunar-clipboard",
+                  "-a", "-f", Quickshell.shellPath("settings/ClipboardPage.qml")]
+        onExited: (code, status) => window.hasClipboard = !code && !status
+    }
     property bool hasVpn: false
     property string requestedVpn: Quickshell.env("LUNAR_SETTINGS_VPN") || ""
     readonly property bool vpnPage: hasVpn && page === 10
@@ -82,20 +92,20 @@ Window {
     minimumWidth: 360
     minimumHeight: 340
     onClosing: event => {
-        event.accepted = !Preferences.pending && !vpn.busy && !appearance.exportingProfile
+        event.accepted = !Preferences.pending && !vpn.busy && !appearance.exportingProfile && !clipboard.busy
         if (event.accepted && displays.testing) displays.answer(false)
         if (event.accepted) Qt.quit()
     }
 
     Shortcut {
         sequences: [StandardKey.Save]
-        enabled: !window.vpnPage && (window.displayPage ? displays.canTest : Preferences.writable && !!Preferences.draft)
+        enabled: !window.separatePage && (window.displayPage ? displays.canTest : Preferences.writable && !!Preferences.draft)
         onActivated: window.displayPage ? displays.test() : Preferences.apply()
     }
 
     Shortcut {
         sequence: "Escape"
-        enabled: !window.vpnPage && (window.displayPage ? displays.dirty || displays.testing : !!Preferences.draft && !Preferences.pending)
+        enabled: !window.separatePage && (window.displayPage ? displays.dirty || displays.testing : !!Preferences.draft && !Preferences.pending)
         onActivated: window.displayPage ? displays.cancel() : Preferences.cancel()
     }
 
@@ -334,6 +344,15 @@ Window {
                         visible: window.page === 9
                         Layout.fillWidth: true
                     }
+                    Loader {
+                        id: clipboard
+                        Layout.fillWidth: true
+                        visible: window.clipboardPage
+                        readonly property var pageItem: item
+                        readonly property bool busy: !!pageItem?.busy
+                        active: visible || busy
+                        source: "ClipboardPage.qml"
+                    }
                     VpnSettingsPage {
                         id: vpn
                         visible: window.vpnPage
@@ -362,7 +381,7 @@ Window {
 
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
             GridLayout {
-                visible: !window.vpnPage
+                visible: !window.separatePage
                 Layout.fillWidth: true
                 Layout.margins: 16
                 Layout.leftMargin: window.margin

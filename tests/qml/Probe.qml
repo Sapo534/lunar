@@ -47,6 +47,8 @@ Scope {
                 profileNames: Preferences.appearanceProfiles.items?.map(item => item.name),
                 panels: probe.panels.map(row => [row.atBottom, row.positions.center, row.positions.workspaces,
                                                   row.positions.player, row.positions.clock]),
+                hasClipboard: probe.editorWindow?.hasClipboard,
+                clipboardReady: !!probe.editorWindow?.clipboardPage && probe.button(probe.editorWindow.contentItem, I18n.t("Refresh")),
                 label: I18n.t("Apply"), narrow: probe.editorWindow?.narrow,
                 vpnSection: probe.editorWindow?.vpnPage ? probe.editorWindow.testVpn.section : "",
                 vpnReady: probe.editorWindow?.testVpn.backend.ready,
@@ -76,9 +78,20 @@ Scope {
         function apply(): void { Preferences.apply() }
         function resize(width: int): void {
             probe.editorWindow.width = width
-            probe.editorWindow.height = 640
+            probe.editorWindow.height = width >= 780 && probe.editorWindow.hasClipboard ? 720 : 640
         }
         function click(label: string): bool { return probe.button(probe.editorWindow.contentItem, label, true) }
+        function editField(label: string, value: string): bool {
+            function fill(item) {
+                if (item.visible && item.enabled && item.Accessible.name === label && "text" in item) {
+                    item.text = value
+                    if (typeof item.textEdited === "function") item.textEdited()
+                    return true
+                }
+                return item.children.some(fill)
+            }
+            return fill(probe.editorWindow.contentItem)
+        }
         function profileFile(action: string, url: string): void {
             const page = probe.editorWindow.testAppearance
             const dialog = action === "export" ? page.testSave : page.testOpen

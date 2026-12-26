@@ -48,6 +48,7 @@ def test_clean_install_upgrade_and_uninstall(home: Path) -> None:
     assert launcher.is_symlink() and os.access(launcher, os.X_OK)
     clipboard = home / ".local/bin/lunar-clipboard"
     assert clipboard.is_symlink() and os.access(clipboard, os.X_OK)
+    assert (home / ".config/quickshell/lunar/settings/ClipboardPage.qml").is_symlink()
     settings = home / ".config/lunar/settings.json"
     settings.parent.mkdir(exist_ok=True)
     settings.write_text('{"theme":"user"}')

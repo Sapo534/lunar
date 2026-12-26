@@ -747,6 +747,54 @@ def test_launcher_reuses_window_and_preserves_draft(desktop: Desktop) -> None:
         assert not desktop.settings.exists()
 
 
+@pytest.mark.skipif(not shutil.which("cliphist"), reason="requires cliphist")
+def test_clipboard_rules_and_confirmation(desktop: Desktop) -> None:
+    helper = desktop.config.parent / ".local/bin/lunar-clipboard"
+    helper.parent.mkdir(parents=True)
+    shutil.copy(ROOT / "hypr/.local/bin/lunar-clipboard", helper)
+    for i in range(3):
+        subprocess.run(["cliphist", "store"], input=str(i).encode(), env=desktop.env, check=True)
+    rules = desktop.settings.with_name("clipboard.json")
+    with desktop.run() as editor:
+        editor.expect(hasClipboard=True)
+        editor.call("resize", "360")
+        editor.call("color", "#123456")
+        editor.select("Settings", 10)
+        editor.expect(clipboardReady=True)
+        assert editor.call("hasText", "Stored entries: 3") == "true"
+        assert editor.call("editField", "Maximum entries (1–10,000)", "1") == "true"
+        assert editor.call("editField", "Excluded phrases", "пример\nSample") == "true"
+        editor.click("Exclude images")
+        editor.click("Show images in a separate tab")
+        editor.click("Use static dots for reduced motion")
+        editor.click("Mask sensitive previews")
+        editor.click("Save rules")
+        editor.expect(clipboardReady=True, dirty=True)
+        saved = json.loads(rules.read_text())
+        assert saved["separateImages"] and saved["reducedMotion"] and not saved["maskSensitive"]
+        assert saved["limit"] == 1 and saved["excludeImages"] and saved["patterns"] == ["пример", "Sample"]
+        editor.click("Review removal")
+        assert editor.call("hasText", "Permanently delete the oldest entries (2)? This cannot be undone.") == "true"
+        editor.click("Cancel")
+        assert len(subprocess.check_output(["cliphist", "list"], env=desktop.env).splitlines()) == 3
+        editor.click("Review removal")
+        editor.click("Confirm deletion")
+        editor.expect(clipboardReady=True)
+        assert editor.call("hasText", "Stored entries: 1") == "true"
+        assert not desktop.settings.exists()
+        editor.call("resize", "1080")
+        editor.call("change", '{"language":"ru_RU"}')
+        editor.click("Сбросить правила")
+        editor.click("Сохранить правила")
+        editor.expect(clipboardReady=True, dirty=True, accent="#123456")
+        assert json.loads(rules.read_text())["limit"] == 50
+        assert editor.call("hasText", "Записей в истории: 1") == "true"
+        editor.click("Палитра")
+        editor.click("Отмена")
+        editor.expect(dirty=False)
+        assert not desktop.settings.exists()
+
+
 @pytest.fixture
 def history_view(desktop: Desktop) -> Desktop:
     if not shutil.which("cliphist"):
