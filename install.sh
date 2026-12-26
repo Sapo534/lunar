@@ -5,6 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 dry_run=false
 deps=true
 remove=false
+interactive=false
 pacman_flags=()
 targets=()
 
@@ -14,25 +15,48 @@ die() { log "$*" >&2; exit 1; }
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [options] [package ...]
+       ./install.sh --tui
        ./uninstall.sh [--dry-run] [package ...]
 
 Install missing Arch dependencies and link the selected Stow packages into HOME.
-Without package names, use all packages in .packages.
+Without package names, use all packages in .packages. With no arguments in an
+interactive terminal, open the interactive installer.
 
   -n, --dry-run    Show dependencies, backups and links without changing anything
   -y, --yes        Skip pacman's confirmation prompt
       --no-deps    Only link files; GNU Stow must already be installed
       --uninstall  Remove managed links only
+      --tui        Open the interactive installer (requires a terminal)
+      --cli        Use the command-line installer even in a terminal
   -h, --help       Show this help
 EOF
 }
 
+run_tui() {
+  local py
+  [[ -t 0 && -t 1 ]] ||
+    die "Interactive installer requires a terminal. Use ./install.sh --cli instead."
+  [[ -f $root/installer/tui.py ]] || die "Missing interactive installer: $root/installer/tui.py"
+  for py in python3 python; do
+    if "$py" -IB -c 'import curses, sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+      exec "$py" -IB "$root/installer/tui.py"
+    fi
+  done
+  die "Python 3 with the curses module is required. Install with sudo pacman -S python or use ./install.sh --cli."
+}
+
+if [[ $# -eq 0 && -t 0 && -t 1 ]]; then interactive=true; fi
 for arg in "$@"; do
   case "$arg" in
     -n|--dry-run) dry_run=true ;;
     -y|--yes) pacman_flags+=(--noconfirm) ;;
     --no-deps) deps=false ;;
     --uninstall) remove=true ;;
+    --tui)
+      (( $# == 1 )) || die "--tui cannot be combined with other options or package names."
+      interactive=true
+      ;;
+    --cli) ;;
     -h|--help) usage; exit 0 ;;
     -*) die "Unknown option: $arg (see --help)" ;;
     *) targets+=("$arg") ;;
@@ -43,6 +67,7 @@ done
 if (( EUID == 0 )) && ! "$dry_run"; then
   die "Run as the desktop user, without sudo. Only pacman needs sudo."
 fi
+if "$interactive"; then run_tui; fi
 
 mapfile -t packages < <(awk 'NF && $1 !~ /^#/ {print $1}' "$root/.packages")
 (( ${#packages[@]} )) || die "Missing or empty .packages manifest."
