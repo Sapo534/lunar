@@ -3,25 +3,65 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
+import Quickshell
 import Quickshell.Io
 import "../components"
 import "../services"
 
 BarPopup {
     id: popup
-    preferredWidth: 480
-    preferredHeight: 450
+    preferredWidth: legacy ? 480 : 740
+    preferredHeight: legacy ? 450 : 680
 
     property var entries: []
     property string error: ""
+    property bool legacy: false
+    property bool managed: false
 
     onOpenChanged: {
+        legacy = false
+        managed = false
         entries = []
         error = ""
         search.clear()
-        if (open) {
+        if (open) check.running = true
+    }
+
+    // Keep the original list for standalone quickshell installs only. Never
+    // fall back to unmasked previews after a managed history read fails.
+    Process {
+        id: check
+        command: ["test", "-x", Quickshell.env("HOME") + "/.local/bin/lunar-clipboard"]
+        onExited: code => {
+            if (!popup.open) return
+            if (!code) popup.managed = true
+            else standalone.running = true
+        }
+    }
+    Process {
+        id: standalone
+        command: ["test", "!", "-e", Preferences.dir + "/clipboard.json"]
+        onExited: code => {
+            if (!popup.open) return
+            if (code) {
+                popup.error = "Could not load clipboard history"
+                return
+            }
+            popup.legacy = true
             history.running = true
             search.focusInput()
+        }
+    }
+    Loader {
+        id: viewer
+        anchors.fill: parent
+        anchors.margins: 16
+        active: popup.managed
+        source: "ClipboardHistory.qml"
+        onStatusChanged: if (status === Loader.Error) popup.error = "Could not load clipboard history"
+        Connections {
+            target: viewer.item
+            function onCloseRequested() { popup.requestClose() }
         }
     }
 
@@ -37,7 +77,7 @@ BarPopup {
         }
         stderr: StdioCollector { id: diagnostics }
         onExited: code => {
-            if (popup.open) {
+            if (popup.legacy) {
                 if (code !== 0 && !diagnostics.text.includes("please store something first"))
                     popup.error = "Could not load clipboard history"
                 else
@@ -63,6 +103,7 @@ BarPopup {
     }
 
     ColumnLayout {
+        visible: popup.legacy || !!popup.error
         anchors.fill: parent
         anchors.margins: 16
         spacing: 10
@@ -77,6 +118,7 @@ BarPopup {
 
         Field {
             id: search
+            visible: popup.legacy
             Layout.fillWidth: true
             placeholder: I18n.t("Search history…")
             Keys.onEscapePressed: popup.requestClose()

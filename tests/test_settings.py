@@ -747,6 +747,139 @@ def test_launcher_reuses_window_and_preserves_draft(desktop: Desktop) -> None:
         assert not desktop.settings.exists()
 
 
+@pytest.fixture
+def history_view(desktop: Desktop) -> Desktop:
+    if not shutil.which("cliphist"):
+        pytest.skip("requires cliphist")
+    helper = desktop.config.parent / ".local/bin/lunar-clipboard"
+    helper.parent.mkdir(parents=True)
+    shutil.copy(ROOT / "hypr/.local/bin/lunar-clipboard", helper)
+    desktop.env["PATH"] = f"{helper.parent}:/usr/bin"
+    copier = helper.with_name("wl-copy")
+    copier.write_text('#!/bin/sh\ncat > "$HOME/copied"\n')
+    copier.chmod(0o755)
+    shutil.copy(ROOT / "tests/qml/clipboard.qml", desktop.app)
+    page = desktop.app / "bar/ClipboardHistory.qml"
+    aliases = ("viewport", "search", "sort", "type", "sensitivity", "date", "action")
+    page.write_text(page.read_text().replace("id: view\n", "id: view\n" + "".join(
+        f"    property alias test{name.capitalize()}: {name}\n" for name in aliases
+    )))
+    return desktop
+
+
+@pytest.mark.parametrize("language", ["en_US", "ru_RU"])
+def test_clipboard_menu_dismissal(history_view: Desktop, language: str) -> None:
+    desktop = history_view
+    desktop.settings.write_text(json.dumps({"language": language}))
+    subprocess.run(["cliphist", "store"], input=b"password: synthetic-hidden", env=desktop.env, check=True)
+    with desktop.run("clipboard") as popup:
+        popup.call("filter", "date", "1")
+        popup.expect(ids=["1"], revealed="")
+        popup.call("toggleSort")
+        popup.expect(menu=True)
+        assert popup.call("dismissOnTile") == "true"
+        popup.expect(menu=False, closed=False, actionStarted=False, revealed="")
+        popup.call("toggleSort")
+        popup.expect(menu=True)
+        popup.call("key", "Escape")
+        popup.expect(menu=False, closed=False, actionStarted=False, revealed="")
+        popup.call("filter", "sensitivity", "2")
+        popup.expect(ids=["1"], truncated=False)
+        popup.call("clickTile", "0")
+        popup.expect(actionStarted=True, revealed="1")
+        assert not (desktop.config.parent / "copied").exists()
+
+
+@pytest.mark.parametrize("language", ["en_US", "ru_RU"])
+def test_clipboard_hidden_keyboard_and_filters(history_view: Desktop, language: str) -> None:
+    desktop = history_view
+    desktop.settings.write_text(json.dumps({"language": language}))
+    copied = desktop.config.parent / "copied"
+    secret = b"password: synthetic-hidden"
+    for data in (b"example", secret):
+        subprocess.run(["cliphist", "store"], input=data, env=desktop.env, check=True)
+    with desktop.run("clipboard") as popup:
+        popup.expect(ids=["2", "1"], revealed="", error="", columns=2)
+        popup.call("filter", "search", "synthetic-hidden")
+        popup.expect(ids=[])
+        popup.call("filter", "search", "")
+        popup.call("key", "Down")
+        popup.expect(current=1)
+        popup.call("key", "Up")
+        popup.call("key", "Return")
+        popup.expect(revealed="2")
+        assert not copied.exists()
+        popup.call("filter", "sort", "1")
+        popup.expect(ids=["1", "2"], revealed="")
+        popup.call("filter", "sensitivity", "2")
+        popup.expect(ids=["2"])
+        popup.call("clickTile", "0")
+        popup.expect(revealed="2")
+        assert not copied.exists()
+        popup.call("clickTile", "0")
+        popup.expect(closed=True)
+        assert copied.read_bytes() == secret and "synthetic-hidden" not in popup.log.read_text()
+    with desktop.run("clipboard") as popup:
+        popup.expect(revealed="")
+        popup.call("filter", "sensitivity", "1")
+        popup.call("key", "Return")
+        popup.expect(closed=True)
+        assert copied.read_bytes() == b"example"
+
+
+def test_clipboard_tabs_and_original_image(history_view: Desktop) -> None:
+    pytest.importorskip("PIL")
+    desktop = history_view
+    image = solid_wallpaper(desktop, "clipboard.png", b"\x00\xee\x99\xff").read_bytes()
+    state = json.loads(subprocess.check_output(["lunar-clipboard", "status"], env=desktop.env))
+    state["settings"]["separateImages"] = True
+    subprocess.run(["lunar-clipboard", "save"], input=json.dumps(state).encode(), env=desktop.env, check=True,
+                   capture_output=True)
+    subprocess.run(["cliphist", "store"], input=b"token=synthetic", env=desktop.env, check=True)
+    subprocess.run(["lunar-clipboard", "store", "image"], input=image, env=desktop.env, check=True)
+    with desktop.run("clipboard") as popup:
+        popup.expect(ids=["1"], previews=[])
+        popup.call("key", "Return")
+        popup.expect(revealed="1")
+        popup.call("filter", "tab", "images")
+        popup.expect(ids=["2"], revealed="", previews=["2"], headings=["Today"])
+        popup.call("filter", "tab", "text")
+        popup.expect(ids=["1"], revealed="", previews=[])
+        popup.call("filter", "tab", "images")
+        popup.call("key", "Return")
+        popup.expect(closed=True)
+        assert (desktop.config.parent / "copied").read_bytes() == image
+
+
+def test_clipboard_scrolling_and_dates(history_view: Desktop) -> None:
+    desktop = history_view
+    for i in range(35):
+        subprocess.run(["cliphist", "store"], input=f"entry {i}".encode(), env=desktop.env, check=True)
+    subprocess.run(["cliphist", "store"], input=b"token=hidden", env=desktop.env, check=True)
+    subprocess.run(["lunar-clipboard", "store", "text"], input=b"today", env=desktop.env, check=True)
+    with desktop.run("clipboard") as popup:
+        assert json.loads(popup.call("midnight")) == [[-1, 23, 22, -1], [0, -1, -1]]
+        popup.expect(columns=3, headings=["Today", "Unknown date"])
+        popup.call("filter", "date", "1")
+        popup.expect(ids=["37"])
+        popup.call("filter", "date", "2")
+        popup.expect(headings=["Unknown date"])
+        popup.call("filter", "width", "350")
+        popup.expect(columns=1)
+        popup.call("key", "Return")
+        popup.expect(revealed="36")
+        popup.call("filter", "scroll", "1800")
+        popup.expect(revealed="")
+        popup.call("filter", "scroll", "0")
+        popup.call("key", "Return")
+        popup.expect(revealed="36", closed=False)
+        popup.call("filter", "type", "2")
+        popup.expect(ids=[], revealed="")
+        popup.call("key", "Escape")
+        popup.expect(closed=True)
+        assert not (desktop.config.parent / "copied").exists()
+
+
 def solid_wallpaper(desktop: Desktop, name: str, rgba: bytes) -> Path:
     """Make an RGBA PNG with no dependency on an image library."""
     def chunk(tag: bytes, data: bytes) -> bytes:
