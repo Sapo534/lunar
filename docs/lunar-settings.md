@@ -228,6 +228,13 @@ colors. **Reset window settings** stages the shipped geometry and effects with
 management still enabled. Turn management off and apply to remove all overrides.
 Personal `hardware.lua` overrides still load last.
 
+The Lunar Hyprland configuration enables optimized blur (`new_optimizations`).
+The defaults are blur size 11, three passes, 100% active opacity and 90% inactive
+opacity. Existing window settings and profiles keep their saved values. Use
+**Reset window settings → Apply** to adopt the new values in a managed setup.
+The optimization switch belongs to the base configuration and stays outside
+appearance profiles. No migration or new dependency is required.
+
 Since v0.5.1, a successful save that changes or removes `appearance.lua` or
 `animations.lua` requests one `hyprctl reload config-only`. This includes
 quick theme changes that update managed border colors. The command skips

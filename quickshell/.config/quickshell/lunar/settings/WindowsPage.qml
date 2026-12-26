@@ -11,8 +11,8 @@ ColumnLayout {
     enabled: Preferences.writable
     readonly property var defaults: ({
         enabled: false, border: 2, gapsIn: 3, gapsOut: 10, rounding: 5,
-        activeOpacity: 100, inactiveOpacity: 80, shadow: true, shadowRange: 6,
-        blur: true, blurSize: 5, blurPasses: 3
+        activeOpacity: 100, inactiveOpacity: 90, shadow: true, shadowRange: 6,
+        blur: true, blurSize: 11, blurPasses: 3
     })
     readonly property var style: Object.assign({}, defaults, Preferences.hyprland)
     readonly property var behavior: Preferences.behavior

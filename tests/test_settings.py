@@ -1205,8 +1205,11 @@ def test_window_controls_and_hyprland_config(desktop: Desktop) -> None:
         assert not fragment.exists()
         editor.click("Apply")
         editor.expect(writable=True, dirty=False)
-        assert "shadow = { enabled = true" in fragment.read_text()
-        assert "blur = { enabled = false" in fragment.read_text()
+        generated = fragment.read_text()
+        assert "shadow = { enabled = true" in generated
+        assert "active_opacity = 1.00" in generated
+        assert "inactive_opacity = 0.90" in generated
+        assert "blur = { enabled = false, size = 11, passes = 3 }" in generated
         for hardware in (False, True):
             if hardware:
                 fragment.with_name("hardware.lua").write_text("hl.config({general={gaps_in=7}})")
