@@ -1,13 +1,14 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell.Io
 import "../components"
 import "../services"
 import "../settings"
 
-Flickable {
+Item {
     id: page
     property bool active: false
     signal openSettings(string section)
@@ -23,10 +24,7 @@ Flickable {
     property var speedResult: null
     readonly property bool testing: check.running || speed.running
     readonly property bool idle: !vpn.busy && !testing
-    clip: true
-    contentWidth: width
-    contentHeight: body.height
-    boundsBehavior: Flickable.StopAtBounds
+    readonly property real contentHeight: viewport.contentHeight + footer.height
     onActiveChanged: if (!active) {
         if (check.running) cancelCheck()
         unlocking = false
@@ -164,23 +162,37 @@ Flickable {
     }
     Timer { id: disarm; interval: 8000; onTriggered: page.unlocking = false }
 
+    // Keep the action row reachable even when the status card needs scrolling.
+    Flickable {
+        id: viewport
+        width: page.width
+        height: Math.max(0, page.height - footer.height)
+        clip: true
+        contentWidth: width
+        contentHeight: Math.max(height, body.implicitHeight)
+        boundsBehavior: Flickable.StopAtBounds
+        Controls.ScrollBar.vertical: Controls.ScrollBar {}
+    }
+
     ColumnLayout {
         id: body
-        width: page.width
-        height: Math.max(page.height, implicitHeight)
+        parent: viewport.contentItem
+        anchors.fill: parent
+        anchors.rightMargin: viewport.contentHeight > viewport.height ? 10 : 0
         spacing: 8
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: card.implicitHeight + 24
+            readonly property int inset: viewport.height < 300 ? 7 : 12
+            implicitHeight: card.implicitHeight + 2 * inset
             color: Theme.surface
             radius: 9
             border.color: page.pending ? Theme.accent : vpn.blocked || vpn.checkState ? vpn.statusColor : Theme.border
             ColumnLayout {
                 id: card
-                x: 12
-                y: 12
-                width: parent.width - 24
-                spacing: 7
+                x: parent.inset
+                y: parent.inset
+                width: parent.width - 2 * parent.inset
+                spacing: viewport.height < 300 ? 4 : 7
                 RowLayout {
                     spacing: 9
                     Rectangle {
@@ -325,19 +337,28 @@ Flickable {
             id: servers
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 140
-            Layout.preferredHeight: 140
             visible: vpn.count > 0
             backend: vpn
             latency: page.latency
             completed: page.checkedCount
             checking: check.running
             interactive: page.idle
+            onFiltersOpenChanged: if (filtersOpen) Qt.callLater(() => {
+                viewport.contentY = Math.max(0, Math.min(servers.y, viewport.contentHeight - viewport.height))
+            })
             onSelected: row => page.activateRow(row)
         }
+    }
+    Item {
+        id: footer
+        anchors.bottom: parent.bottom
+        width: page.width
+        height: visible ? actions.implicitHeight + 8 : 0
+        visible: vpn.count > 0
         RowLayout {
-            visible: vpn.count > 0
-            Layout.fillWidth: true
+            id: actions
+            anchors.bottom: parent.bottom
+            width: parent.width
             ActionButton {
                 Layout.fillWidth: true
                 enabled: !check.running && page.idle

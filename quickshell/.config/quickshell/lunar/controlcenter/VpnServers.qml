@@ -192,6 +192,8 @@ ColumnLayout {
         id: servers
         Layout.fillWidth: true
         Layout.fillHeight: true
+        // Reserve room for a group header and two complete server rows.
+        Layout.preferredHeight: 30 + 2 * (48 + spacing)
         clip: true
         spacing: 5
         boundsBehavior: Flickable.StopAtBounds
