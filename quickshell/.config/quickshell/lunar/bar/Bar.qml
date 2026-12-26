@@ -238,8 +238,11 @@ PanelWindow {
                 clip: true
 
                 RowLayout {
+                    id: caption
                     anchors.fill: parent
                     spacing: 8
+                    readonly property real available: Math.max(0, width - spacing - 1)
+                    visible: available >= 16
 
                     Rectangle {
                         implicitWidth: 1
@@ -248,6 +251,7 @@ PanelWindow {
                     }
 
                     Text {
+                        id: application
                         visible: Preferences.panel.title !== "title"
                         text: bar.tl?.wayland?.appId || bar.tl?.lastIpcObject?.class || I18n.t("DESKTOP")
                         textFormat: Text.PlainText
@@ -255,13 +259,16 @@ PanelWindow {
                         font.family: "monospace"
                         font.pixelSize: 11
                         elide: Text.ElideRight
-                        Layout.fillWidth: Preferences.panel.title === "app"
-                        Layout.maximumWidth: Layout.fillWidth ? windowSlot.width : 130
+                        maximumLineCount: 1
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: Preferences.panel.title === "app"
+                            ? caption.available : Math.min(caption.available, 130)
                         Layout.alignment: Qt.AlignVCenter
                     }
 
                     Text {
-                        visible: Preferences.panel.title !== "app"
+                        visible: Preferences.panel.title === "title" || (Preferences.panel.title !== "app"
+                            && caption.available >= Math.min(application.implicitWidth, 130) + caption.spacing + 24)
                         text: bar.tl?.title || I18n.t("No active window")
                         textFormat: Text.PlainText
                         maximumLineCount: 1
@@ -269,6 +276,7 @@ PanelWindow {
                         font.family: "monospace"
                         font.pixelSize: 11
                         elide: Text.ElideRight
+                        Layout.minimumWidth: 0
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                     }
