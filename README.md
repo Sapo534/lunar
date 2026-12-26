@@ -58,8 +58,13 @@ Use an up-to-date Arch Linux system with Git and sudo. Run the installer
 as your desktop user. The desktop uses Lua-based Hyprland configuration;
 the settings editor uses Qt 6, Quickshell and Python 3.
 
-**Review the dry run first.** A full install links every package in
-[`.packages`](.packages), including Hyprland keybindings and startup programs.
+Run `./install.sh` in a terminal to open the interactive installer (Python 3
+with curses). Choose a preset, toggle individual packages with Space and
+press Enter to review the dry run. The desktop presets leave the VPN tools
+optional. Choose just `quickshell` to keep your current Hyprland setup.
+
+**Review the dry run first.** A full CLI install (`./install.sh --cli`) links
+every package in [`.packages`](.packages), including Hyprland keybindings and startup programs.
 The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
 starts two clipboard watchers. **Upgrading to 0.6.0?**
 Relink `hypr` and `quickshell` and start a new Hyprland session. Old watchers
@@ -72,9 +77,12 @@ Activate a masked entry once to reveal it and again to copy it.
 ```sh
 git clone https://github.com/Sapo534/lunar.git ~/Lunar
 cd ~/Lunar
-./install.sh --dry-run
 ./install.sh
 ```
+
+For scripts use `--cli`, a package list or `--dry-run`. Calls with no arguments
+and no interactive terminal retain the full CLI install behavior. Use `--tui`
+to require an interactive terminal. See [installer and website details](docs/installation.md).
 
 The installer checks providers with `pacman -T`, installs missing dependencies
 with `sudo pacman -S --needed`, then links the selected packages with GNU
@@ -100,6 +108,11 @@ lunar-settings
 
 To start the bar manually, run `qs -p ~/.config/quickshell/lunar` once.
 Use `--no-deps` only if you already have the dependencies and Stow.
+
+**Fish:** Kitty starts Fish. The desktop presets include the `fish` Stow
+package with a two-line prompt and a quiet startup. To keep your own Fish
+configuration, deselect `fish` or install `kitty` alone. See the
+[Fish setup](docs/installation.md#fish).
 
 **Optional integrations:** `hypremoji` (Super+Period) is available from the
 AUR. The `vpn` package links user tools only. Xray and its privileged service

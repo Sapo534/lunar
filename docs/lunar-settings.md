@@ -189,6 +189,11 @@ Maintainers can copy one reviewed [export](#profile-import-and-export) to
 works as is. Keep private exports elsewhere. Without this optional file,
 installation keeps the built-in defaults and creates no preferences.
 
+The [interactive installer](installation.md) uses the same profile checks as
+the CLI. Choose the shell preset to install just `quickshell`. The installer
+does not store a separate language or appearance preference. The website's
+language and theme switches apply only in the browser.
+
 Run `./install.sh --dry-run quickshell` to see whether initialization would
 run. With Python available, the dry run validates the profile and checks for
 destination conflicts. A real install checks again before linking. The

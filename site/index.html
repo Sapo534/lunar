@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Lunar, a monochrome Hyprland desktop for Arch Linux. Screenshots, installation, keybindings and configuration guides.">
+  <title>Getting Started · Lunar</title>
+  <link rel="icon" href="moon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><svg><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <a class="brand" href="#start"><img src="moon.svg" width="30" height="30" alt="">LUNAR</a>
+      <a class="version" href="#news">v0.6.0</a>
+      <button id="search" aria-label="Search">
+        <svg><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span data-ru="Поиск по сайту">Search docs</span><kbd>Ctrl K</kbd>
+      </button>
+      <button id="lang" aria-label="Language"><svg><path d="M2 5h12M8 2v3M5 8q2 5 7 8M12 5Q10 14 2 17m10 4 5-12 5 12m-8-4h6"/></svg><span>EN</span></button>
+      <button id="theme" aria-label="Toggle theme"><svg><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+      <a class="github" href="https://github.com/Sapo534/lunar" aria-label="GitHub">
+        <svg viewBox="0 0 16 16" fill="currentColor" stroke="none"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.88.31-1.59.82-2.15-.08-.21-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.6 7.6 0 0 1 8 3.85c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.91.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.73.54 1.48v2.21c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+        <span>GitHub ↗</span>
+      </a>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="sidebar" aria-label="Documentation"></nav>
+    <main>
+      <article id="start" data-icon="book" data-group="Overview" data-group-ru="Обзор">
+        <h1 data-ru="Начало работы">Getting Started</h1>
+        <p class="lead"><strong>Lunar</strong> <span data-ru="— монохромная рабочая среда для Arch Linux на базе">is a monochrome desktop for Arch Linux, built with</span> <a href="https://hypr.land/">Hyprland</a> <span data-ru="и">and</span> <a href="https://quickshell.org/">Quickshell</a>.</p>
+        <img src="../assets/Desktop_Overview.png" width="1920" height="1080" alt="Lunar panel above a moonlit research station">
+        <h2 id="quick" data-ru="Быстрая установка">Quick install</h2>
+        <pre><code>curl -fsSL https://sapo534.github.io/lunar/install.sh | bash</code></pre>
+        <p class="note"><a href="install.sh" data-ru="Скрипт установки">View script</a> <span>·</span> <a href="#installation" data-ru="Руководство по установке →">Installation guide →</a></p>
+        <h2 id="features" data-ru="Возможности">Features</h2>
+        <ul>
+          <li><a href="#panel" data-ru="Панель">Panel</a> <span data-ru="— разместите рабочие столы, плеер и системные показатели на свой вкус.">— arrange workspaces, playback controls and system monitors.</span></li>
+          <li><a href="#profiles" data-ru="Профили оформления">Appearance profiles</a> <span data-ru="— переносите палитры и стили окон между компьютерами.">— take your palette and window styles to another machine.</span></li>
+          <li><a href="#displays" data-ru="Мониторы">Displays</a> <span data-ru="— проверьте расположение экранов с автоматическим возвратом через 15 секунд.">— try a layout with a 15-second safety timer.</span></li>
+          <li><a href="#clipboard" data-ru="Буфер обмена">Clipboard history</a> <span data-ru="— ищите текст и изображения по дате.">— find text and images by date.</span></li>
+        </ul>
+        <h2 id="requirements" data-ru="Требования">Requirements</h2>
+        <p data-ru="Обновлённая Arch Linux, Git, curl и sudo. Запускайте установщик от обычного пользователя. Для меню нужен Python 3.">Use an up-to-date Arch Linux system with Git, curl and sudo. Run as your desktop user. The interactive menu requires Python 3.</p>
+      </article>
+      <article id="installation" data-icon="terminal">
+        <h1 data-ru="Установка">Installation</h1>
+        <p data-ru="Сохраните открытые настройки. Загрузчик скачивает и запускает текущую ветку main в ~/Lunar. Ссылки GNU Stow ведут в эту папку, поэтому оставьте её на месте.">Save open drafts first. The bootstrap script downloads and runs the current main branch in ~/Lunar. GNU Stow links point into that directory, so keep it in place.</p>
+        <h2 id="wizard" data-ru="Мастер установки">Interactive installer</h2>
+        <p><a href="install.sh" data-ru="Изучите скрипт перед запуском">Review the script before running it</a>.</p>
+        <pre><code>curl -fsSL https://sapo534.github.io/lunar/install.sh | bash</code></pre>
+        <p data-ru="Запускайте команду в терминале от обычного пользователя. Если Python отсутствует, загрузчик предложит его установить. Если ~/Lunar уже существует, загрузчик остановится.">Run this in a terminal as your desktop user. The script asks before installing missing Python. If ~/Lunar already exists, it stops.</p>
+        <p data-ru="Выберите набор компонентов. Пробел меняет выбор, Enter открывает план, Esc возвращает назад. Проверьте конфликты. Нажмите Enter, затем Tab и Enter для подтверждения. Только pacman требует sudo.">Choose a preset. Press Space to toggle components, Enter to review and Esc to go back. Check the conflicts. Press Enter, then Tab and Enter to confirm. Only pacman needs sudo.</p>
+        <h2 id="manual" data-ru="Ручная установка">Manual installation</h2>
+        <pre><code>git clone https://github.com/Sapo534/lunar.git ~/Lunar
+cd ~/Lunar
+./install.sh --dry-run
+./install.sh --cli</code></pre>
+        <p data-ru="Без списка пакетов CLI выберет все компоненты, включая пользовательские утилиты VPN. Системная служба настраивается отдельно.">Without a package list the CLI includes all components, including the VPN user tools. System service setup is separate.</p>
+        <h2 id="shell-only" data-ru="Сохранение настроек Hyprland">Keep your Hyprland setup</h2>
+        <p data-ru="В каталоге Lunar установите только панель и редактор. Команда qs запускает панель вручную.">From the checkout, install just the shell and editor. The last command starts the panel manually.</p>
+        <pre><code>./install.sh --dry-run quickshell
+./install.sh quickshell
+qs -p ~/.config/quickshell/lunar</code></pre>
+        <h2 id="first-login" data-ru="Первый запуск">First login</h2>
+        <p data-ru="Добавьте ~/.local/bin в PATH сеанса. После полной установки начните новый сеанс Hyprland. Нажмите левый Super и откройте настройки.">Include ~/.local/bin in your session PATH. After a full install start a new Hyprland session. Tap left Super and open Settings.</p>
+      </article>
+      <article id="showcase" data-icon="image">
+        <h1 data-ru="Галерея">Showcase</h1>
+        <p data-ru="Выберите снимок для увеличения. На снимках показана более ранняя версия Lunar.">Select a screenshot to enlarge it. These captures show an earlier release of Lunar.</p>
+        <h2 id="desktop" data-ru="Рабочий стол">Desktop</h2>
+        <img loading="lazy" src="../assets/Desktop_Overview.png" width="1920" height="1080" alt="Lunar desktop and status panel">
+        <h2 id="editor" data-ru="Настройки Lunar">Lunar Settings</h2>
+        <img loading="lazy" src="../assets/Lunar_Settings.png" width="1920" height="1200" alt="Lunar Settings previewing a custom palette alongside Kitty">
+        <h2 id="launcher" data-ru="Терминал и меню запуска">Terminal and launcher</h2>
+        <img loading="lazy" src="../assets/Terminal_and_Wofi_and_Fastfetch.png" width="1920" height="1080" alt="Kitty with Fastfetch and the Wofi launcher">
+      </article>
+      <article id="news" data-icon="spark">
+        <h1 data-ru="Что нового">What's New</h1>
+        <h2 id="release-060">0.6.0 · Personalization+</h2>
+        <p data-ru="В этой версии можно переносить профили оформления, создавать палитру по обоям и просматривать изображения в истории буфера обмена.">Move appearance profiles between machines, sample a palette from your wallpaper and browse image previews in clipboard history.</p>
+        <p data-ru="При обновлении подключите заново hypr и quickshell. Начните новый сеанс, чтобы заменить старые обработчики буфера обмена.">Relink hypr and quickshell when upgrading. Start a new session to replace the old clipboard watchers.</p>
+        <h2 id="releases" data-ru="История версий">Release history</h2>
+        <a href="https://github.com/Sapo534/lunar/releases" data-ru="Все релизы на GitHub ↗">All releases on GitHub ↗</a>
+      </article>
+      <article id="keys" data-icon="keyboard">
+        <h1 data-ru="Горячие клавиши">Keybindings</h1>
+        <h2 id="apps" data-ru="Приложения">Applications</h2>
+        <dl>
+          <dt>Left Super</dt><dd data-ru="Центр управления">Control Center</dd>
+          <dt>Super + Q</dt><dd>Kitty</dd>
+          <dt>Super + E</dt><dd>Thunar</dd>
+          <dt>Super + Space</dt><dd>Wofi</dd>
+          <dt>Super + Shift + V</dt><dd data-ru="История буфера обмена">Clipboard history</dd>
+          <dt>Super + I</dt><dd data-ru="Снимок области">Capture a region</dd>
+        </dl>
+        <h2 id="navigation" data-ru="Окна и рабочие столы">Windows and workspaces</h2>
+        <dl>
+          <dt>Super + 1…0</dt><dd data-ru="Перейти на рабочий стол">Switch workspace</dd>
+          <dt>Super + Shift + 1…0</dt><dd data-ru="Перенести окно">Move window to workspace</dd>
+          <dt>Super + S</dt><dd data-ru="Показать или скрыть временный рабочий стол">Toggle scratchpad</dd>
+          <dt>Super + V</dt><dd data-ru="Плавающее окно">Toggle floating</dd>
+          <dt>Super + C</dt><dd data-ru="Закрыть окно">Close window</dd>
+          <dt>Super + M</dt><dd data-ru="Завершить сеанс">Exit Hyprland</dd>
+        </dl>
+      </article>
+      <article id="appearance" data-icon="palette" data-group="Configuration" data-group-ru="Настройка">
+        <h1 data-ru="Оформление">Appearance</h1>
+        <p data-ru="Откройте настройки из центра управления или терминала.">Open Settings from Control Center or your terminal.</p>
+        <pre><code>lunar-settings</code></pre>
+        <h2 id="palette" data-ru="Палитра">Palette</h2>
+        <p data-ru="Выберите светлую или тёмную тему. В палитре выберите роль и введите цвет в формате #RRGGBB или настройте ползунки RGB. Панель сразу покажет результат.">Choose Light or Dark. In Palette, select a role and enter a #RRGGBB color or adjust the RGB sliders. The running panel previews your changes.</p>
+        <h2 id="saving" data-ru="Сохранение">Save or cancel</h2>
+        <p data-ru="Ctrl+S сохраняет весь черновик оформления. Esc отменяет изменения и возвращает панели прежний вид.">Ctrl+S saves the entire appearance draft. Esc discards it and restores the panel preview.</p>
+      </article>
+      <article id="profiles" data-icon="layers">
+        <h1 data-ru="Профили">Profiles</h1>
+        <h2 id="presets" data-ru="Встроенные профили">Presets</h2>
+        <p data-ru="Nightfall включает тёмную тему с верхней панелью. Daybreak — светлую с нижней панелью. Сохраните изменения как личный профиль и нажмите «Применить».">Nightfall pairs a dark theme with a top panel. Daybreak uses a light theme and bottom panel. Choose Save as new profile, name your version and click Apply.</p>
+        <h2 id="transfer" data-ru="Перенос">Transfer</h2>
+        <p data-ru="Экспорт сохраняет текущий черновик в JSON. На другом компьютере откройте файл через импорт, проверьте доступность ресурсов и примените профиль. Обои и параметры мониторов остаются локальными.">Export writes the current draft to JSON. Import that file on another computer, review missing resources and preview before applying. Wallpaper paths and display settings stay local.</p>
+      </article>
+      <article id="panel" data-icon="panel">
+        <h1 data-ru="Панель">Panel</h1>
+        <h2 id="widgets" data-ru="Виджеты">Widgets</h2>
+        <p data-ru="Перетащите виджет за название или используйте стрелки. Панель на всех экранах показывает новый порядок до сохранения.">Drag widgets by their labels or use the arrow buttons to reorder them. Every panel previews the arrangement before you save.</p>
+        <h2 id="workspaces" data-ru="Рабочие столы">Workspaces</h2>
+        <p data-ru="Выберите точки, номера или названия. Для активного окна можно показывать приложение, заголовок или оба поля.">Choose dots, numbers or names. For the active window show the application, the title or both.</p>
+      </article>
+      <article id="windows" data-icon="windows">
+        <h1 data-ru="Окна">Windows</h1>
+        <h2 id="geometry" data-ru="Геометрия">Geometry</h2>
+        <p data-ru="Включите управление оформлением окон, настройте отступы, закругления, размытие и прозрачность. При сохранении Lunar перезагружает конфигурацию Hyprland без смены видеорежима.">Enable window management to adjust gaps, rounding, blur and opacity. Applying changes reloads Hyprland configuration while preserving monitor modes.</p>
+        <h2 id="tiling" data-ru="Раскладка окон">Tiling</h2>
+        <p data-ru="Включите управление поведением окон, выберите Dwindle или Master и настройте следование фокуса за указателем. Личные правила hardware.lua загружаются последними.">Enable window behavior management to choose Dwindle or Master and configure pointer focus. Personal hardware.lua rules load last.</p>
+      </article>
+      <article id="wallpapers" data-icon="mountains">
+        <h1 data-ru="Обои">Wallpapers</h1>
+        <h2 id="gallery" data-ru="Галерея">Gallery</h2>
+        <p data-ru="Добавьте изображения в ~/Pictures/Wallpapers и обновите галерею. Назначьте фон всем мониторам или выберите отдельный экран.">Add images to ~/Pictures/Wallpapers and refresh the gallery. Set a fallback for all displays or pick a screen to override it.</p>
+        <h2 id="sample" data-ru="Палитра по обоям">Generate a palette</h2>
+        <p data-ru="Дождитесь загрузки изображения и нажмите кнопку создания палитры. Отредактируйте цвета перед сохранением. Палитра применяется ко всем экранам.">Wait for the preview, choose Generate palette and fine-tune the colors before applying. One palette covers all displays.</p>
+      </article>
+      <article id="displays" data-icon="monitor">
+        <h1 data-ru="Мониторы">Displays</h1>
+        <h2 id="layout" data-ru="Расположение">Layout</h2>
+        <p data-ru="Перетащите экраны так, чтобы они не пересекались. Выберите разрешение, частоту и масштаб каждого монитора.">Drag screens into place without overlaps. Select a resolution, refresh rate and scale for each output.</p>
+        <h2 id="trial" data-ru="Проверка">Test layout</h2>
+        <p data-ru="Нажмите Ctrl+S для проверки. Подтвердите изменения за 15 секунд, иначе Lunar попытается вернуть прежнее расположение. Для восстановления сохранённой конфигурации используйте команду ниже.">Press Ctrl+S to test. Confirm within 15 seconds or Lunar will try to restore the previous layout. To reload your saved configuration, run:</p>
+        <pre><code>hyprctl reload</code></pre>
+      </article>
+      <article id="animations" data-icon="curve">
+        <h1 data-ru="Анимации">Animations</h1>
+        <h2 id="timing" data-ru="Длительность и кривые">Timing and curves</h2>
+        <p data-ru="Выберите группу и настройте длительность. Перемещайте точки кривой Безье и проверяйте результат кнопкой повтора.">Select a group and adjust its duration. Drag the Bézier handles and use Replay to check the timing locally.</p>
+        <h2 id="reset-animation" data-ru="Сброс">Reset</h2>
+        <p data-ru="Отключите изменение группы и примените настройки, чтобы вернуть исходную анимацию только для этой группы.">Turn off a group and apply to restore its original timings independently of the other groups.</p>
+      </article>
+      <article id="applications" data-icon="grid">
+        <h1 data-ru="Приложения">Applications</h1>
+        <h2 id="sync" data-ru="Синхронизация цветов">Color sync</h2>
+        <p data-ru="Включите синхронизацию отдельно для Kitty, Wofi и Dunst. Примените настройки, откройте новый терминал и запустите Wofi через Super + Space.">Enable sync separately for Kitty, Wofi and Dunst. Apply, open a new terminal and launch Wofi with Super + Space.</p>
+        <h2 id="fish">Kitty &amp; Fish</h2>
+        <p data-ru="Kitty запускает Fish. Полный и минимальный наборы добавляют двухстрочное приглашение с текущим каталогом и кодом ошибки. Снимите отметку fish, чтобы сохранить личный конфиг. Для отдельной установки выполните в каталоге Lunar:">Kitty starts Fish. The full and minimal presets include a two-line prompt with the current directory and any error status. Deselect fish to keep your own shell configuration. To add the prompt separately, run these commands from the Lunar checkout:</p>
+        <pre><code>./install.sh --dry-run fish
+./install.sh fish</code></pre>
+        <h2 id="notifications" data-ru="Уведомления">Notifications</h2>
+        <p data-ru="Размер, положение и рамка уведомлений настраиваются отдельно от палитры. После сохранения перезагрузите Dunst.">Adjust notification size, position and borders independently of the palette. Reload Dunst after saving.</p>
+        <pre><code>dunstctl reload</code></pre>
+      </article>
+      <article id="styles" data-icon="type">
+        <h1 data-ru="Стили рабочего стола">Desktop styles</h1>
+        <h2 id="toolkits" data-ru="Шрифты и значки">Fonts and icons</h2>
+        <p data-ru="Выберите установленные шрифты и набор значков. Включите GTK и Qt по отдельности. Начните новый сеанс, чтобы приложения получили переменные окружения.">Pick installed fonts and an icon theme. Enable GTK and Qt separately. Start a new session for applications to inherit the environment.</p>
+        <h2 id="cursor" data-ru="Курсор">Cursor</h2>
+        <p data-ru="Hyprcursor имеет приоритет над Xcursor. Чтобы восстановить сохранённый курсор, отключите оба переопределения и примените изменения.">Hyprcursor takes priority over Xcursor. Disable both overrides and apply to restore the saved cursor.</p>
+      </article>
+      <article id="clipboard" data-icon="clipboard">
+        <h1 data-ru="Буфер обмена">Clipboard</h1>
+        <h2 id="history" data-ru="История">History</h2>
+        <p data-ru="Нажмите Super + Shift + V. Первое нажатие на скрытый элемент открывает его, второе копирует. Маскировка действует только в окне просмотра.">Press Super + Shift + V. Activate a masked entry once to reveal it and again to copy. Masking protects only the preview.</p>
+        <h2 id="retention" data-ru="Лимит записей">Retention</h2>
+        <p data-ru="Если записей больше лимита (по умолчанию 50), захват приостанавливается. Увеличьте лимит или проверьте список удаления. Удаление необратимо.">Capture pauses when history exceeds the saved limit (50 by default). Raise the limit or review removal of older entries. Deletion is permanent.</p>
+      </article>
+      <article id="vpn" data-icon="shield" data-group="Integrations" data-group-ru="Интеграции">
+        <h1>Lunar VPN</h1>
+        <h2 id="vpn-install" data-ru="Установка">Setup</h2>
+        <p data-ru="Пакет vpn добавляет пользовательские утилиты. Системная служба Xray и правила сети требуют отдельной настройки. Они влияют на весь компьютер.">The optional vpn package adds user tools. Xray and its privileged helpers need separate setup and affect networking for the entire host.</p>
+        <a href="https://github.com/Sapo534/lunar/blob/main/docs/lunar-vpn.md" data-ru="Установка, безопасность и восстановление ↗">Setup, security and recovery guide ↗</a>
+        <h2 id="connections" data-ru="Подписки">Subscriptions</h2>
+        <p data-ru="После настройки откройте подписки и добавьте доверенный источник. Изменения VPN применяются сразу.">After setup, open Subscriptions and add a trusted source. VPN changes take effect immediately.</p>
+        <pre><code>lunar-settings vpn subscriptions</code></pre>
+        <h2 id="bypass" data-ru="Исключения и безопасность">Bypass and security</h2>
+        <p data-ru="В разделе исключений выберите приложение. Аварийная блокировка отключает исключения и может прервать удалённый доступ. Меняйте её только локально.">Use Bypass to select an application. The kill switch blocks exceptions and can disconnect remote sessions. Change it locally.</p>
+        <h2 id="diagnostics" data-ru="Диагностика">Diagnostics</h2>
+        <p data-ru="Проверьте службу и интерфейс TUN. Для явной проверки соединения запустите тест туннеля.">Inspect the service and TUN interface. Choose Check tunnel to send a test request.</p>
+      </article>
+      <article id="updating" data-icon="refresh" data-group="Maintenance" data-group-ru="Обслуживание">
+        <h1 data-ru="Обновление">Updating</h1>
+        <h2 id="checkout" data-ru="Исходный код">Checkout</h2>
+        <p data-ru="Сохраните черновики: Quickshell может автоматически перезагрузить изменённые файлы. Проверьте локальные изменения и обновите ветку из доверенного источника.">Save drafts first: Quickshell can reload modified files immediately. Check local changes and update your branch from a trusted source.</p>
+        <pre><code>cd ~/Lunar
+git status --short
+git pull --ff-only</code></pre>
+        <h2 id="relink" data-ru="Обновление ссылок">Relink packages</h2>
+        <p data-ru="Повторите установку с прежним набором компонентов. Пример для hypr и quickshell:">Run the installer with your previous selection. For example, for hypr and quickshell:</p>
+        <pre><code>./install.sh --dry-run hypr quickshell
+./install.sh hypr quickshell</code></pre>
+      </article>
+      <article id="backups" data-icon="archive">
+        <h1 data-ru="Резервные копии">Backups</h1>
+        <h2 id="conflicts" data-ru="Конфликты">Conflicts</h2>
+        <p data-ru="Перед созданием ссылок установщик переносит конфликтующие файлы в отдельную папку в ~/.dotfiles-backup/. Запишите путь из журнала.">Before linking, the installer moves conflicting files into a unique directory under ~/.dotfiles-backup/. Keep the path printed in the log.</p>
+        <h2 id="restore" data-ru="Восстановление">Restore</h2>
+        <p data-ru="Сначала снимите ссылки нужного компонента. Проверьте резервную копию и перенесите нужные файлы по прежним путям. Сохраните новые изменения отдельно.">Unlink the affected package first. Inspect your backup and move the files back to their original paths. Keep any newer edits separately.</p>
+      </article>
+      <article id="uninstall" data-icon="trash">
+        <h1 data-ru="Удаление">Uninstallation</h1>
+        <h2 id="unlink" data-ru="Снятие ссылок">Remove links</h2>
+        <p data-ru="Выключите ненужные интеграции и сохраните настройки. Из каталога Lunar выполните:">Disable unwanted integrations and apply your changes. From your Lunar directory run:</p>
+        <pre><code>./uninstall.sh --dry-run
+./uninstall.sh</code></pre>
+        <h2 id="remaining" data-ru="Что останется">What stays</h2>
+        <p data-ru="Зависимости, резервные копии, системные службы и личные настройки сохранятся. Для выборочного удаления укажите имена компонентов в обеих командах.">Dependencies, backups, system services and personal settings remain. To remove specific packages, append their names to both commands.</p>
+      </article>
+      <article id="help" data-icon="help">
+        <h1 data-ru="Устранение неполадок">Troubleshooting</h1>
+        <h2 id="missing" data-ru="Команда не найдена">Command not found</h2>
+        <p data-ru="Проверьте наличие ~/.local/bin в PATH. Попробуйте запустить редактор по полному пути. Если ссылки нет, подключите quickshell заново.">Check that ~/.local/bin is on PATH. Try the full launcher path. If the link is missing, relink quickshell.</p>
+        <pre><code>~/.local/bin/lunar-settings</code></pre>
+        <h2 id="errors" data-ru="Ошибки конфигурации">Configuration errors</h2>
+        <pre><code>hyprctl configerrors</code></pre>
+        <p data-ru="Проверьте личные правила в ~/.config/lunar/hardware.lua. При ошибке сохранения проверьте права и символьные ссылки в каталогах назначения.">Review personal rules in ~/.config/lunar/hardware.lua. If saving fails, check permissions and symlinks in the destination directories.</p>
+        <a href="https://github.com/Sapo534/lunar/blob/main/docs/lunar-settings.md#saving-and-recovery" data-ru="Руководство по восстановлению ↗">Saving and recovery guide ↗</a>
+      </article>
+      <nav id="pager" aria-label="Adjacent pages"></nav>
+    </main>
+    <aside>
+      <b data-ru="На этой странице">On this page</b>
+      <nav id="contents" aria-label="On this page"></nav>
+      <a href="https://github.com/Sapo534/lunar/edit/main/site/index.html">
+        <svg><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z"/></svg>
+        <span data-ru="Править страницу">Edit this page</span>
+      </a>
+    </aside>
+  </div>
+  <dialog id="finder" aria-label="Search">
+    <input type="search" aria-label="Search" autocomplete="off" placeholder="Search docs">
+    <nav></nav>
+  </dialog>
+  <dialog id="viewer" aria-label="Screenshot"><img alt=""><button aria-label="Close">×</button></dialog>
+</body>
+</html>

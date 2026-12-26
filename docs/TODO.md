@@ -164,6 +164,24 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 - [x] Test masked previews, image copying, date boundaries and keyboard
       navigation with synthetic history and an isolated clipboard.
 
+## v0.6.1 — Installation and documentation
+
+See the [installation and website guide](installation.md).
+
+- [x] Add an English and Russian terminal installer with desktop presets,
+      package selection, dry-run review, confirmation and selective unlinking.
+- [x] Preserve CLI automation and keep privileged VPN setup separate.
+- [x] Ship a standalone Fish configuration and monochrome prompt in the
+      desktop presets. Keep the shell configuration optional for Kitty.
+- [x] Add a bootstrap for piped installs, with an explicit Python prompt,
+      a controlling terminal and protection for existing checkouts.
+- [x] Build a static bilingual guide and screenshot gallery for GitHub Pages.
+- [x] Exercise keyboard navigation, cancellation, stale plans, failures and
+      backups in isolated installer tests.
+- [ ] Verify a fresh install and upgrade on a clean Arch system.
+- [ ] Capture new desktop screenshots for the documentation.
+- [ ] Enable Pages and verify the published bootstrap after release approval.
+
 ## v0.7 — Keybindings
 
 - [ ] Browse, record, edit and reset keyboard shortcuts.
