@@ -351,8 +351,13 @@ it requests a Hyprland reload. If the watchdog itself is killed during a trial,
 run `hyprctl reload` to restore the saved configuration. To recover from a
 confirmed unusable layout, move `lunar/displays.lua` out of the config directory
 from a text console and restart the session. Check personal `hardware.lua`
-rules if the problem persists. Physical HDR and variable refresh behavior
-still need hardware testing.
+rules if the problem persists.
+
+HDR and variable refresh were verified together on a single display. If VRR
+is unavailable, check the monitor's Adaptive-Sync setting. On Hyprland 0.57.2,
+changing only VRR can leave the previous policy active. Check for conflicting
+`hardware.lua` rules and use the monitor's live refresh counter to confirm
+that the refresh rate follows the frame rate.
 
 ## Personalization
 

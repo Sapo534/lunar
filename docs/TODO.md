@@ -42,7 +42,24 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [x] Configure resolution, refresh rate, rotation, scale, HDR and VRR per output.
 - [x] Restore the last working layout after 15 seconds without confirmation,
       even if the editor exits.
-- [ ] Verify HDR, VRR and recovery on physical displays with different refresh rates.
+
+### Hardware verification
+
+- [x] Verify HDR on a physical monitor.
+- [x] Verify 180 Hz on an external monitor and 60 Hz on a laptop separately.
+- [x] Verify resolution changes and rollback on a single display.
+- [x] Confirm that the monitor's refresh rate follows the frame rate with HDR enabled.
+- [ ] Verify that changing only VRR in Lunar Settings takes effect and rolls
+      back on Hyprland 0.57.2 without a manual workaround.
+- [ ] Run two displays at different refresh rates simultaneously. Check scaling,
+      window movement and the 15-second rollback on both screens.
+- [ ] Test monitor power cycling and physical cable removal separately. Check
+      that Settings refreshes and windows remain accessible on the active screen.
+- [ ] Reconnect to the same port and check layout, modes, HDR where supported,
+      per-display wallpapers and exactly one panel per screen.
+- [ ] Disconnect one display during a layout trial. Verify that the remaining
+      screen stays usable and the unconfirmed layout is discarded.
+- [ ] Check display and panel recovery after suspend and resume.
 
 ## v0.5 — Shell
 
@@ -180,9 +197,16 @@ See the [installation and website guide](installation.md).
 - [x] Build a static bilingual guide and screenshot gallery for GitHub Pages.
 - [x] Exercise keyboard navigation, cancellation, stale plans, failures and
       backups in isolated installer tests.
-- [ ] Verify a fresh install and upgrade on a clean Arch system.
+- [ ] Test the published installer in a Linux TTY on clean Arch, including
+      Cyrillic text, Python setup, sudo prompts and first login without manual fixes.
+- [ ] Upgrade from 0.6.0 and verify that relinking preserves personal settings
+      and profiles. Restore a conflicting file from backup after unlinking.
+- [ ] Check audio input and output, Wi-Fi, Bluetooth, battery reporting,
+      brightness keys and touchpad behavior on a laptop where supported.
 - [ ] Capture new desktop screenshots for the documentation.
-- [ ] Enable Pages and verify the published bootstrap after release approval.
+- [x] Enable GitHub Pages and verify the published files and bootstrap syntax.
+- [ ] Switch the published installer from `unstable` to `main` once the
+      interactive installer ships there and verify the release installation.
 
 ## v0.7 — Keybindings
 
