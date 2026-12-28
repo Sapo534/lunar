@@ -154,6 +154,18 @@ def test_compact_choices_and_long_profile(desktop: Desktop) -> None:
 def test_calendar_month_and_event(desktop: Desktop, zone: str) -> None:
     desktop.env["TZ"] = zone
     shutil.copy(ROOT / "tests/qml/calendar.qml", desktop.app)
+    # Offscreen Qt has no layer-shell backend. Keep the actual calendar content.
+    (desktop.app / "components/BarPopup.qml").write_text("""
+import QtQuick
+Item {
+    property int preferredWidth
+    property int preferredHeight
+    property bool open
+    signal requestClose()
+    width: preferredWidth
+    height: preferredHeight
+}
+""")
     page = desktop.app / "clock/ClockPopup.qml"
     page.write_text(page.read_text().replace(
         "id: cp\n", "id: cp\n    property alias testText: evText\n    property alias testAdd: addEv\n"
@@ -598,6 +610,34 @@ def test_panel_preview_on_two_screens(desktop: Desktop) -> None:
         editor.click("Reset panel")
         editor.click("Apply")
         editor.expect(writable=True, dirty=False, panel={})
+
+
+@pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")
+def test_panel_capture_rules(desktop: Desktop) -> None:
+    fragment = desktop.settings.with_name("appearance.lua")
+    label = "Hide other panel menus during screen sharing"
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Panel")
+        editor.click(label)
+        editor.expect(dirty=True)
+        assert not fragment.exists()
+        editor.click("Cancel")
+        editor.click(label)
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert json.loads(desktop.settings.read_text())["hidePanelPopups"] is True
+        rule = fragment.read_text()
+        assert '"^lunar-popup$"' in rule and "no_screen_share = true" in rule
+        assert "lunar-clipboard" not in rule
+    with desktop.run() as editor:
+        editor.call("resize", "1080")
+        editor.click("Panel")
+        editor.click("Reset panel")
+        editor.click("Apply")
+        editor.expect(writable=True, dirty=False)
+        assert json.loads(desktop.settings.read_text())["hidePanelPopups"] is False
+        assert not fragment.exists()
 
 
 @pytest.mark.skipif(not shutil.which("Hyprland"), reason="requires Lua validation")

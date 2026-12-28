@@ -123,6 +123,8 @@ const strings = {
     "Panel": "Панель",
     "Preview the panel on all displays. Some widgets appear only when in use.": "Предпросмотр панели на всех мониторах. Некоторые виджеты видны только во время работы.",
     "Panel position": "Расположение панели",
+    "Hide other panel menus during screen sharing": "Скрывать остальные меню панели при демонстрации экрана",
+    "Clipboard history is always hidden with Lunar’s Hyprland rules. Share a workspace to avoid black boxes. Changes take effect on Apply.": "Правила Hyprland из Lunar всегда скрывают историю буфера обмена. Выбери рабочее пространство для трансляции без чёрных прямоугольников. Изменения вступят в силу после нажатия «Применить».",
     "Top": "Сверху",
     "Bottom": "Снизу",
     "Workspace indicators": "Индикаторы рабочих столов",

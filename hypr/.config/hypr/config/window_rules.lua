@@ -1,3 +1,18 @@
+-- Keep the clipboard out of workspace captures, including layer transitions.
+hl.layer_rule({
+	name = "protect-lunar-clipboard",
+	match = { namespace = "^lunar-clipboard$" },
+	no_screen_share = true,
+	no_anim = true,
+})
+
+-- BarPopup animates its own contents. Avoid a second compositor fade.
+hl.layer_rule({
+	name = "lunar-popup-animation",
+	match = { namespace = "^lunar-popup$" },
+	no_anim = true,
+})
+
 hl.window_rule({
 	name = "hypremoji-small",
 	match = { class = "(?i).*hypremoji.*" },

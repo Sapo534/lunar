@@ -43,6 +43,7 @@ def test_invalid_window_option(config: Path, key: str, value: object) -> None:
     {"palette": {"accent": "#fff"}}, {"hyprland": []},
     {"panel": {"order": list(backend.WIDGETS[:-1]) + ["center"]}},
     {"panel": {"edge": "side"}}, {"panel": {"indicator": 2}}, {"panel": {"title": False}},
+    {"hidePanelPopups": 1},
     {"behavior": {"layout": "master", "followMouse": True}},
     {"behavior": {"layout": 'dwindle"}', "followMouse": 0}},
     {"notifications": {"origin": "top-right\n[other]", "width": 300, "radius": 4, "frame": 1}},

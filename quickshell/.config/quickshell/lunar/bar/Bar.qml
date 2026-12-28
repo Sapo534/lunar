@@ -31,13 +31,6 @@ PanelWindow {
         return Math.round(Math.max(12, Math.min(center - popupWidth / 2, width - popupWidth - 12)))
     }
 
-    function popupY(popupHeight: real): int {
-        return barRow.atBottom ? -popupHeight - 8 : height + 8
-    }
-
-    // Без этого попапы бара не получают клавиатурный фокус и поля ввода молчат
-    WlrLayershell.keyboardFocus: popup !== Bar.Closed
-        ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     implicitHeight: 44
     color: Theme.background
 
@@ -122,16 +115,43 @@ PanelWindow {
         iconName: bar.source.icon
         iconUrl: bar.source.url
         sourceName: bar.source.name
-        hold: bar.hold
     }
 
     ClockPopup {
         barWindow: bar
         centerX: barRow.centerOf(clockButton)
         svc: bar.svc
-        hold: bar.hold
         open: bar.popup === Bar.Clock
         onRequestClose: bar.closeRequested(Bar.Clock)
+    }
+
+    // Native tray menus inherit capture policy from their parent layer.
+    PanelWindow {
+        id: trayHost
+        screen: bar.screen
+        WlrLayershell.namespace: "lunar-popup"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        visible: !!trayMenu.menu
+        implicitWidth: 1
+        implicitHeight: 1
+        anchors { left: true; top: !barRow.atBottom; bottom: barRow.atBottom }
+        margins.top: bar.height
+        margins.bottom: bar.height
+
+        QsMenuAnchor {
+            id: trayMenu
+            anchor.window: trayHost
+            onClosed: menu = null
+        }
+
+        function present(item, x) {
+            margins.left = Math.round(x)
+            trayMenu.menu = item.menu
+            trayMenu.open()
+        }
     }
 
     Rectangle {
@@ -319,9 +339,7 @@ PanelWindow {
                                 const item = trayEntry.modelData
                                 if (!item.hasMenu)
                                     return
-                                // null = scene coordinates (bar is a window, not an Item)
-                                const pos = trayEntry.mapToItem(null, 0, barRow.atBottom ? 0 : trayEntry.height)
-                                item.display(bar, pos.x, pos.y)
+                                trayHost.present(item, trayEntry.mapToItem(null, 0, 0).x)
                             }
 
                             onClicked: mouse => {

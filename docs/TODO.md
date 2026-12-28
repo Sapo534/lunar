@@ -189,6 +189,10 @@ See the [installation and website guide](installation.md).
       with and without GTK 3 palette sync.
 - [x] Detect Discord backup codes during clipboard capture and mask matching
       previews in existing history.
+- [x] Omit clipboard history from Hyprland workspace captures and offer
+      [optional protection for other panel menus](lunar-settings.md#screen-sharing).
+- [ ] Check the full portal and PipeWire path with synthetic content in Discord
+      and OBS, including multiple outputs and nested tray menus.
 - [x] Add an English and Russian terminal installer with desktop presets,
       package selection, dry-run review, confirmation and selective unlinking.
 - [x] Preserve CLI automation and keep privileged VPN setup separate.

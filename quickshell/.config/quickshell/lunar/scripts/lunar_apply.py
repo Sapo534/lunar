@@ -278,6 +278,13 @@ def render(settings: dict[str, Any], colors: dict[str, str]) -> dict[str, str]:
         output["hyprland"] = hyprland(style, colors)
     if behavior:
         output["hyprland"] = output.get("hyprland", f"-- {MARKER}\n") + window_behavior(behavior)
+    if type(settings.get("hidePanelPopups", False)) is not bool:
+        raise ValueError("Invalid panel capture setting")
+    if settings.get("hidePanelPopups"):
+        output["hyprland"] = output.get("hyprland", f"-- {MARKER}\n") + (
+            'hl.layer_rule({ name = "protect-lunar-popups", match = { namespace = "^lunar-popup$" }, '
+            'no_screen_share = true })\n'
+        )
     if sync.get("kitty"):
         output["kitty"] = f"""# {MARKER}
 foreground {colors['text']}
@@ -425,8 +432,8 @@ def commit(config: Path, baseline: str | None, draft: dict[str, Any], colors: di
         previous = personalization.targets(saved)
         if "wallpapers" not in draft:
             previous.discard("wallpapers")
-        if saved.get("behavior") or (isinstance(saved.get("hyprland"), dict)
-                                     and saved["hyprland"].get("enabled") is True):
+        if saved.get("behavior") or saved.get("hidePanelPopups") or (
+                isinstance(saved.get("hyprland"), dict) and saved["hyprland"].get("enabled") is True):
             previous.add("hyprland")
         if saved.get("notifications"):
             previous.add("dunst")

@@ -10,6 +10,7 @@ import "../services"
 
 BarPopup {
     id: popup
+    layerNamespace: "lunar-clipboard"
     preferredWidth: legacy ? 480 : 740
     preferredHeight: legacy ? 450 : 680
 

@@ -1,19 +1,14 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Hyprland
 import "../components"
 import "../services"
 
-PopupWindow {
+BarPopup {
     id: pp
+    preferredWidth: 440
+    preferredHeight: col.implicitHeight + 36
 
-    required property var barWindow
-    required property real centerX
     property var player: null
-    property bool open: false
-    property bool hold: false   // true на время скриншота
-    signal requestClose()
 
     property string iconName: ""
     property string iconUrl: ""
@@ -47,21 +42,6 @@ PopupWindow {
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
     }
 
-    anchor.window: barWindow
-    anchor.rect.x: barWindow.popupX(centerX, width)
-    anchor.rect.y: barWindow.popupY(height)
-
-    implicitWidth: 440
-    implicitHeight: col.implicitHeight + 36
-    visible: open || card.opacity > 0.01
-    color: "transparent"
-
-    HyprlandFocusGrab {
-        windows: [pp, pp.barWindow]
-        active: pp.open && !pp.hold
-        onCleared: pp.requestClose()
-    }
-
     // MPRIS не шлёт position сам — дёргаем, пока играет
     Timer {
         interval: 500
@@ -70,19 +50,14 @@ PopupWindow {
         onTriggered: pp.player.positionChanged()
     }
 
-    Rectangle {
-        id: card
+    Flickable {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: 11
-        color: Theme.background
-        border.width: 1
-        border.color: Theme.border
-
-        opacity: pp.open ? 1 : 0
-        scale: pp.open ? 1 : 0.97
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        clip: true
+        contentWidth: width
+        contentHeight: col.implicitHeight + 34
+        boundsBehavior: Flickable.StopAtBounds
+        focus: true
+        Keys.onEscapePressed: pp.requestClose()
 
         ColumnLayout {
             id: col
@@ -247,7 +222,7 @@ PopupWindow {
                 Item { Layout.fillWidth: true }
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
             // Громкость плеера (не глобальная)
             ColumnLayout {

@@ -44,6 +44,17 @@ ColumnLayout {
     }
     Panel {
         Layout.fillWidth: true
+        SwitchRow {
+            text: I18n.t("Hide other panel menus during screen sharing")
+            active: (Preferences.draft?.hidePanelPopups ?? Preferences.saved.hidePanelPopups) === true
+            onSelected: value => Preferences.change({ hidePanelPopups: value })
+        }
+        Hint {
+            text: I18n.t("Clipboard history is always hidden with Lunar’s Hyprland rules. Share a workspace to avoid black boxes. Changes take effect on Apply.")
+        }
+    }
+    Panel {
+        Layout.fillWidth: true
         Hint {
             text: I18n.t("Drag widgets or use the arrows. The first widget appears on the left.")
         }
@@ -56,6 +67,6 @@ ColumnLayout {
     ActionButton {
         Layout.alignment: Qt.AlignRight
         text: I18n.t("Reset panel")
-        onClicked: Preferences.change({ panel: {} })
+        onClicked: Preferences.change({ panel: {}, hidePanelPopups: false })
     }
 }

@@ -47,7 +47,7 @@ Singleton {
         if (!writable) return
         const next = Object.assign({}, draft, patch)
         const baseline = Object.assign({ theme: "dark", language: "", wallpapers: {}, animations: {},
-            toolkits: {}, panel: {}, behavior: {}, notifications: {}, hyprland: {},
+            toolkits: {}, panel: {}, hidePanelPopups: false, behavior: {}, notifications: {}, hyprland: {},
             appearanceProfiles: emptyProfiles }, saved)
         // A profile may carry inactive window values for later reactivation.
         if (!saved.hyprland && !next.appearanceProfiles && next.hyprland?.enabled === false) delete next.hyprland

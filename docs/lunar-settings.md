@@ -302,6 +302,34 @@ The running shell previews these changes on every screen. Cancel or closing
 the editor restores the saved panel. **Reset panel** stages the shipped
 layout. Without a running shell the editor can still save the arrangement.
 
+### Screen sharing
+
+With the Lunar `hypr` and `quickshell` packages, the `lunar-clipboard` layer
+always uses Hyprland's `no_screen_share` rule. This covers the entire history
+window, including revealed entries and images. To also hide Control Center,
+volume, system monitor, player, clock and tray menus, enable **Panel → Hide
+other panel menus during screen sharing** and **Apply**. The panel itself,
+including button highlights and window titles, stays visible. Separate app
+windows, notifications and text pasted into a shared app are outside these rules.
+
+In the Hyprland share picker, choose **Workspaces** and select the workspace
+to broadcast. The stream stays on that workspace when you switch. Hyprland
+0.57.2 omits protected layers when rendering a workspace. Monitor and region
+captures can show black rectangles. The capture source is chosen by the user
+or recording application; Lunar does not change it.
+
+The local `hidePanelPopups` boolean in `settings.json` defaults to `false`
+and stays outside appearance profiles. Apply adds or removes the `lunar-popup`
+rule in `appearance.lua` and requests a configuration reload. **Reset panel →
+Apply** turns the optional rule off. Clipboard protection is independent.
+No new dependency or migration is required. After upgrading, restart the
+shell for native tray menu support and reload the Hyprland configuration,
+or start a new session. Without the matching Hyprland rules, capture is
+unprotected. If reload fails, retry it before sharing. Check a test recording
+with synthetic content in your capture client before relying on this feature.
+
+### Window and notification controls
+
 - **Windows → Manage window behavior** independently controls Dwindle or
   Master tiling and pointer focus. Turning it off removes those overrides.
   Apply to reload the configuration. Appearance settings share `appearance.lua`

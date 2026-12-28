@@ -6,18 +6,9 @@ import "services"
 
 ShellRoot {
     ClockService { id: service }
-    FloatingWindow {
-        id: bar
-        visible: false
-        function popupX(center, width) { return 0 }
-        function popupY(height) { return 0 }
-    }
     ClockPopup {
         id: calendar
         svc: service
-        centerX: 0
-        barWindow: bar
-        hold: true
     }
     IpcHandler {
         target: "probe"
