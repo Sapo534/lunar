@@ -274,12 +274,14 @@ end
         if options.get("cursorEnabled"):
             settings += f"gtk-cursor-theme-name={cursor}\ngtk-cursor-theme-size={cursor_size}\n"
         output["gtk3"] = output["gtk4"] = settings
-        output["css3"] = output["css4"] = f"""/* {MARKER} */
+        # Wofi needs a transparent GTK 3 window behind its rounded content.
+        for key, exclusion in (("css3", ":not(#window)"), ("css4", "")):
+            output[key] = f"""/* {MARKER} */
 @define-color theme_bg_color {colors['background']};
 @define-color theme_fg_color {colors['text']};
 @define-color theme_selected_bg_color {colors['accent']};
 @define-color theme_selected_fg_color {colors['background']};
-window, .background {{ background-color: {colors['background']}; color: {colors['text']}; }}
+window.background:not(.popup):not(.tooltip){exclusion} {{ background-color: {colors['background']}; color: {colors['text']}; }}
 headerbar, popover > contents {{ background: {colors['surface']}; color: {colors['text']}; }}
 button, entry {{ background: {colors['control']}; color: {colors['text']}; border-color: {colors['border']}; }}
 selection, button:checked {{ background: {colors['accent']}; color: {colors['background']}; }}

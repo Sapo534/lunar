@@ -273,6 +273,17 @@ Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
 
+### Wofi (v0.6.1)
+
+The Wofi package uses a 500-pixel content width and eight result rows. An
+accent stripe marks the selected row. Both styles draw the rounded panel
+inside a transparent window. GTK 3 palette sync leaves the background of
+windows named `#window` to the application so the corners stay transparent.
+
+After upgrading, apply an appearance change in Lunar Settings to regenerate
+enabled stylesheets, then reopen Wofi. With both Wofi and GTK sync disabled,
+just reopen Wofi. No new dependencies or settings migration are required.
+
 ## Shell controls
 
 Version 0.5 requires no new dependencies or data migration. As on any upgrade,

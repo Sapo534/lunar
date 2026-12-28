@@ -62,6 +62,19 @@ def test_invalid_color_cannot_insert_config(config: Path) -> None:
     assert not (config / "kitty").exists()
 
 
+def test_wofi_rounds_content_inside_transparent_window() -> None:
+    colors = COLORS | {"accent": "#abcdef", "background": "#223344"}
+    generated = backend.render({"sync": {"wofi": True}}, colors)["wofi"]
+    fallback = (ROOT / "wofi/.config/wofi/style.css").read_text()
+    for css in (generated, fallback):
+        window = css.split("#window {")[1].split("}")[0]
+        panel = css.split("#outer-box {")[1].split("}")[0]
+        assert "background: transparent;" in window
+        assert "border-radius:" in panel and "border:" in panel
+    assert "background: #223344;" in generated
+    assert "box-shadow: inset 3px 0 #abcdef;" in generated
+
+
 PROFILE = {
     "theme": "user", "palette": COLORS, "panel": {"edge": "bottom"}, "hyprland": STYLE,
     "animations": {"fade": {"duration": 250, "x1": 10, "x2": 30, "y1": 90, "y2": 100}},

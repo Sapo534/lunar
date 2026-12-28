@@ -294,17 +294,38 @@ color4 {colors['accent']}
 """
     if sync.get("wofi"):
         output["wofi"] = f"""/* {MARKER} */
-window {{
-  background-color: {colors['background']};
-  border: 2px solid {colors['border']};
-  border-radius: 12px;
+#window {{
+  background: transparent;
+  color: {colors['text']};
   font-family: "JetBrainsMono Nerd Font";
 }}
-#input, #inner-box, #outer-box {{ margin: 5px; border: none; }}
-#input {{ background-color: {colors['control']}; color: {colors['text']}; border-radius: 8px; }}
+#outer-box {{
+  padding: 8px;
+  background: {colors['background']};
+  border: 2px solid {colors['border']};
+  border-radius: 12px;
+}}
+#input {{
+  margin-bottom: 6px;
+  border: none;
+  background: {colors['control']};
+  color: {colors['text']};
+  border-radius: 8px;
+  box-shadow: none;
+}}
+#entry {{
+  padding: 5px 8px;
+  border-radius: 8px;
+  outline: none;
+  color: {colors['text']};
+}}
+#entry:hover {{ background-color: {colors['control']}; }}
+#entry:selected {{
+  background-color: {colors['border']};
+  box-shadow: inset 3px 0 {colors['accent']};
+}}
+#entry list {{ background-color: {colors['surface']}; color: {colors['text']}; }}
 #text {{ color: {colors['text']}; }}
-#entry:selected {{ background-color: {colors['surface']}; border-radius: 8px; }}
-#text:selected {{ color: {colors['accent']}; }}
 """
     if notifications or sync.get("dunst"):
         output["dunst"] = f"# {MARKER}\n"

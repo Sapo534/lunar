@@ -184,7 +184,12 @@ def test_toolkits_and_animations(config: Path) -> None:
     assert 'leaf = "windowsIn"' in lua and 'leaf = "workspacesOut"' in lua
     assert "speed = 3.45" in lua and "0.23, 1.00" in lua
     assert "Example Sans 12" in (config / "lunar/gtk/gtk-3.0/settings.ini").read_text()
-    assert "#123456" in (config / "gtk-4.0/gtk.css").read_text()
+    for version in (3, 4):
+        css = (config / f"gtk-{version}.0/gtk.css").read_text()
+        assert "#123456" in css
+        assert "window.background:not(.popup):not(.tooltip)" in css
+        assert (":not(#window)" in css) == (version == 3)
+        assert "window, .background" not in css
     assert "Sample Icons" in (config / "qt6ct/qt6ct.conf").read_text()
     assert "Sample Cursor" in (config / "lunar/toolkits.lua").read_text()
     assert "Sample Hyprcursor" in (config / "lunar/toolkits.lua").read_text()

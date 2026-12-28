@@ -168,6 +168,8 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 
 See the [installation and website guide](installation.md).
 
+- [x] Fix [Wofi selection and rounded corners](lunar-settings.md#wofi-v061)
+      with and without GTK 3 palette sync.
 - [x] Add an English and Russian terminal installer with desktop presets,
       package selection, dry-run review, confirmation and selective unlinking.
 - [x] Preserve CLI automation and keep privileged VPN setup separate.
