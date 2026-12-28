@@ -1,6 +1,7 @@
 # Lunar Settings roadmap
 
-Track shipped work with `[x]`. Keep incomplete features out of the visible UI.
+Use `[x]` for completed work in this checkout. Implementation, physical testing
+and publication are separate tasks. Keep incomplete features out of the visible UI.
 See [architecture and acceptance checks](lunar-settings.md) and
 [design constraints for planned features](lunar-settings.md#planned-features).
 
@@ -90,7 +91,7 @@ See [architecture and acceptance checks](lunar-settings.md) and
       a group applies its first server; expanding it allows direct selection.
 - [ ] Verify the kill switch, recovery and profile encryption with a real provider
       and keyring on a disposable desktop session.
-- [ ] Package v0.5.2 only on explicit request. See the
+- [x] Publish [v0.5.2](https://github.com/Sapo534/lunar/releases/tag/v0.5.2). See the
       [handoff notes](lunar-vpn.md#development-handoff).
 
 ## v0.5.3 — VPN experience
@@ -140,7 +141,7 @@ verification and remaining manual checks.
 
 - [ ] Verify the 0.5.3 layout, graph, check cancellation, error details and
       diagnostics with a real provider in a disposable desktop session.
-- [ ] Package 0.5.3 only on explicit request.
+- [x] Publish [v0.5.3](https://github.com/Sapo534/lunar/releases/tag/v0.5.3).
 
 Future implementation, with no target version assigned:
 
@@ -183,10 +184,12 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 
 ## v0.6.1 — Installation and documentation
 
+Development milestone on `unstable`. Lunar Settings reports 0.6.0.
 See the [installation and website guide](installation.md).
 
-- [x] Fix [Wofi selection and rounded corners](lunar-settings.md#wofi-v061)
-      with and without GTK 3 palette sync.
+- [x] Highlight the selected row in both [Wofi styles](lunar-settings.md#wofi),
+      fit eight rows and preserve transparent corners with GTK 3 palette sync.
+- [x] Exclude popup and tooltip windows from the GTK palette background rule.
 - [x] Detect Discord backup codes during clipboard capture and mask matching
       previews in existing history.
 - [x] Omit clipboard history from Hyprland workspace captures and offer
@@ -211,8 +214,9 @@ See the [installation and website guide](installation.md).
       brightness keys and touchpad behavior on a laptop where supported.
 - [ ] Capture new desktop screenshots for the documentation.
 - [x] Enable GitHub Pages and verify the published files and bootstrap syntax.
-- [ ] Switch the published installer from `unstable` to `main` once the
-      interactive installer ships there and verify the release installation.
+- [ ] Once `main` includes the wizard, align the site text, examples and links
+      with the [local bootstrap and workflow](installation.md#website). Switch
+      the published installer from `unstable` to `main` and verify a clean install.
 
 ## v0.7 — Keybindings
 

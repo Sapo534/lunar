@@ -13,7 +13,14 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.6.0
+## Running unstable
+
+The editor reports 0.6.0. This guide also covers changes in the
+[0.6.1 development milestone](TODO.md#v061--installation-and-documentation),
+including Wofi, screen sharing and Discord backup code detection. See
+[installation](installation.md) for the wizard and Fish defaults.
+
+### VPN
 
 [Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
 Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
@@ -29,7 +36,7 @@ an application fills the command field for review. Saving and running it are
 separate actions. See [VPN controls and storage](lunar-vpn.md#quick-controls-and-settings).
 
 The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-controls)
-are proposals for later versions. In 0.6.0, switching servers and checking
+are proposals for later versions. Switching servers and checking
 the tunnel require a user action.
 
 **Statistics** shows the current session from the panel's shared TUN sampler.
@@ -63,7 +70,8 @@ enter a six-digit hexadecimal color or use the RGB sliders. Editing a color
 or resetting the palette selects Custom. **Language** includes a system
 default. **Apply** (`Ctrl+S`) saves the appearance and language draft. **Cancel**
 (`Esc`) or closing the window discards unapplied changes. [Displays](#displays)
-uses a separate draft and confirmation step.
+uses a separate draft and confirmation step. The appearance shortcuts are
+inactive on VPN and Clipboard history. Use **Save rules** for clipboard edits.
 
 ## Appearance profiles (v0.6.0)
 
@@ -268,17 +276,19 @@ files or reload clients. The paths below are relative to `$XDG_CONFIG_HOME`.
 | GTK 3/4 | `lunar/gtk/gtk-{3,4}.0/settings.ini`, `gtk-{3,4}.0/gtk.css` | Next session; GTK reads the palette on application startup |
 | Qt 6 | `qt6ct/qt6ct.conf`, `lunar/qt-colors.conf` | Next session with the qt6ct platform theme |
 
-Turning a switch off and applying removes the corresponding generated file.
+Turning a switch off and applying removes its overrides. Shared files such
+as `appearance.lua` and the Dunst drop-in remain while another option uses them.
 Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
 
-### Wofi (v0.6.1)
+### Wofi
 
 The Wofi package uses a 500-pixel content width and eight result rows. An
 accent stripe marks the selected row. Both styles draw the rounded panel
 inside a transparent window. GTK 3 palette sync leaves the background of
 windows named `#window` to the application so the corners stay transparent.
+The GTK 3 and 4 background rule also skips popup and tooltip windows.
 
 After upgrading, apply an appearance change in Lunar Settings to regenerate
 enabled stylesheets, then reopen Wofi. With both Wofi and GTK sync disabled,
@@ -301,6 +311,11 @@ the panel horizontally if the fixed widgets exceed the screen width.
 The running shell previews these changes on every screen. Cancel or closing
 the editor restores the saved panel. **Reset panel** stages the shipped
 layout. Without a running shell the editor can still save the arrangement.
+
+The system monitor keeps its own widget preferences in `~/.config/lunar/monitor.json`.
+GPU readings depend on `nvidia-smi` or AMD driver counters. Calendar events
+and alarms live in `~/.local/share/lunar/planner.json`. Neither file is part
+of an appearance profile.
 
 ### Screen sharing
 
@@ -327,6 +342,8 @@ shell for native tray menu support and reload the Hyprland configuration,
 or start a new session. Without the matching Hyprland rules, capture is
 unprotected. If reload fails, retry it before sharing. Check a test recording
 with synthetic content in your capture client before relying on this feature.
+End-to-end checks through the portal and PipeWire in Discord and OBS, including
+nested tray menus and multiple outputs, are [still open](TODO.md#v061--installation-and-documentation).
 
 ### Window and notification controls
 
@@ -386,6 +403,10 @@ is unavailable, check the monitor's Adaptive-Sync setting. On Hyprland 0.57.2,
 changing only VRR can leave the previous policy active. Check for conflicting
 `hardware.lua` rules and use the monitor's live refresh counter to confirm
 that the refresh rate follows the frame rate.
+
+Resolution changes and rollback were checked on one display. A 180 Hz external
+monitor and a 60 Hz laptop were tested separately. For outstanding mixed-rate,
+hotplug and resume checks, see [hardware verification](TODO.md#hardware-verification).
 
 ## Personalization
 
@@ -634,9 +655,10 @@ empty selections and unknown states are always skipped. The optional
 sensitive-text detector is on by default and checks for common password,
 token and key assignments, authorization headers, private key headers,
 some proxy URLs and Discord-style backup codes. It recognizes English and
-Russian backup code labels, code lists and standalone eight-character codes
-with a digit or a central hyphen. An unlabeled word of eight letters can
-pass through, and an eight-digit ID can be excluded. Reopening the popup
+Russian backup code labels, code lists and standalone codes made of two groups
+of four ASCII letters or digits, optionally separated by a space or hyphen.
+A standalone match requires a digit or the hyphen. An unlabeled word of eight
+letters can pass through, and an eight-digit ID can be excluded. Reopening the popup
 rechecks existing previews without deleting stored entries.
 Images are not scanned for text. Additional phrases are literal, case
 insensitive substrings of the complete UTF-8 text, one per line (up to 32
@@ -696,7 +718,7 @@ content for testing. Never test retention changes on live history.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.6.0. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks remaining work. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Shortcuts and system settings (v0.7–v0.8)
@@ -725,13 +747,17 @@ input, concurrent edits, retries, integration switches, profile selection,
 updates, removal and two simulated displays. Profile transfers run between
 disposable homes with different resource catalogs and display assignments.
 The installer tests use a private checkout with an optional default profile.
-The editor tests check its initial selection and compare the offline writer's
+See [installer and website checks](installation.md#checks) for wizard, Fish
+and bootstrap coverage. The offscreen panel capture test checks cancellation,
+rule generation, persistence and reset. It does not record a screen.
+The editor tests check the default profile selection and compare the offline writer's
 light and dark palettes in `defaults/install.py` with `Theme.qml`. Keep those
 values in sync when changing a built-in palette.
 Synthetic PNGs exercise palette generation, contrast, preview, cancellation,
 manual edits, saving and transparent input in the offscreen editor.
 `tests/test_clipboard.py` runs real `cliphist` with disposable configuration
-and cache directories, synthetic text and a PNG. It checks filtering, exact
+and cache directories, synthetic text and a PNG. It checks Discord backup
+code filtering and masking of existing previews, other exclusions, exact
 image recovery, deduplication, concurrent captures, legacy retention, stale
 confirmation and invalid rules. The offscreen editor test checks rule edits,
 reset and deletion confirmation in isolation from appearance drafts.

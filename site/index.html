@@ -14,7 +14,7 @@
     <div class="bar">
       <button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><svg><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <a class="brand" href="#start"><img src="moon.svg" width="30" height="30" alt="">LUNAR</a>
-      <a class="version" href="#news">v0.6.0</a>
+      <a class="version" href="#news">unstable</a>
       <button id="search" aria-label="Search">
         <svg><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <span data-ru="Поиск по сайту">Search docs</span><kbd>Ctrl K</kbd>
@@ -34,9 +34,10 @@
         <h1 data-ru="Начало работы">Getting Started</h1>
         <p class="lead"><strong>Lunar</strong> <span data-ru="— монохромная рабочая среда для Arch Linux на базе">is a monochrome desktop for Arch Linux, built with</span> <a href="https://hypr.land/">Hyprland</a> <span data-ru="и">and</span> <a href="https://quickshell.org/">Quickshell</a>.</p>
         <img src="../assets/Desktop_Overview.png" width="1920" height="1080" alt="Lunar panel above a moonlit research station">
-        <h2 id="quick" data-ru="Быстрая установка">Quick install</h2>
+        <h2 id="quick" data-ru="Быстрая установка · unstable">Quick install · unstable</h2>
+        <p data-ru="Команда запускает загруженный скрипт и устанавливает версию из ветки разработки. Перед запуском изучите скрипт.">This command runs a downloaded script and installs from the development branch. Review the script first.</p>
         <pre><code>curl -fsSL https://sapo534.github.io/lunar/install.sh | bash</code></pre>
-        <p class="note"><a href="install.sh" data-ru="Скрипт установки">View script</a> <span>·</span> <a href="#installation" data-ru="Руководство по установке →">Installation guide →</a></p>
+        <p class="note"><a href="https://sapo534.github.io/lunar/install.sh" data-ru="Опубликованный скрипт">Published script</a> <span>·</span> <a href="#installation" data-ru="Руководство по установке →">Installation guide →</a></p>
         <h2 id="features" data-ru="Возможности">Features</h2>
         <ul>
           <li><a href="#panel" data-ru="Панель">Panel</a> <span data-ru="— разместите рабочие столы, плеер и системные показатели на свой вкус.">— arrange workspaces, playback controls and system monitors.</span></li>
@@ -45,27 +46,33 @@
           <li><a href="#clipboard" data-ru="Буфер обмена">Clipboard history</a> <span data-ru="— ищите текст и изображения по дате.">— find text and images by date.</span></li>
         </ul>
         <h2 id="requirements" data-ru="Требования">Requirements</h2>
-        <p data-ru="Обновлённая Arch Linux, Git, curl и sudo. Запускайте установщик от обычного пользователя. Для меню нужен Python 3.">Use an up-to-date Arch Linux system with Git, curl and sudo. Run as your desktop user. The interactive menu requires Python 3.</p>
+        <p data-ru="Нужна обновлённая Arch Linux с Git, curl и sudo. Запускайте установщик от обычного пользователя. Для меню нужен Python 3.10 или новее с модулем curses и терминал от 48 × 17 символов.">Use an up-to-date Arch Linux system with Git, curl and sudo. Run as your desktop user. The menu requires Python 3.10+ with curses and a terminal at least 48 columns wide and 17 lines high.</p>
       </article>
       <article id="installation" data-icon="terminal">
         <h1 data-ru="Установка">Installation</h1>
-        <p data-ru="Сохраните открытые настройки. Загрузчик скачивает и запускает текущую ветку main в ~/Lunar. Ссылки GNU Stow ведут в эту папку, поэтому оставьте её на месте.">Save open drafts first. The bootstrap script downloads and runs the current main branch in ~/Lunar. GNU Stow links point into that directory, so keep it in place.</p>
+        <p data-ru="Сохраните черновики. Скрипт с GitHub Pages клонирует ветку unstable в ~/Lunar и запускает мастер установки. Ссылки GNU Stow ведут в эту папку, поэтому оставьте её на месте.">Save open drafts first. The GitHub Pages script clones unstable into ~/Lunar and starts the wizard. GNU Stow links point into that directory, so keep it in place.</p>
         <h2 id="wizard" data-ru="Мастер установки">Interactive installer</h2>
-        <p><a href="install.sh" data-ru="Изучите скрипт перед запуском">Review the script before running it</a>.</p>
+        <p><a href="https://sapo534.github.io/lunar/install.sh" data-ru="Изучите опубликованный скрипт">Review the published script</a> · <a href="https://github.com/Sapo534/lunar/blob/unstable/install.sh" data-ru="Установщик из unstable">Installer on unstable</a></p>
         <pre><code>curl -fsSL https://sapo534.github.io/lunar/install.sh | bash</code></pre>
         <p data-ru="Запускайте команду в терминале от обычного пользователя. Если Python отсутствует, загрузчик предложит его установить. Если ~/Lunar уже существует, загрузчик остановится.">Run this in a terminal as your desktop user. The script asks before installing missing Python. If ~/Lunar already exists, it stops.</p>
-        <p data-ru="Выберите набор компонентов. Пробел меняет выбор, Enter открывает план, Esc возвращает назад. Проверьте конфликты. Нажмите Enter, затем Tab и Enter для подтверждения. Только pacman требует sudo.">Choose a preset. Press Space to toggle components, Enter to review and Esc to go back. Check the conflicts. Press Enter, then Tab and Enter to confirm. Only pacman needs sudo.</p>
+        <p data-ru="L переключает язык, M меняет действие: установка или снятие ссылок. При каждом запуске выбран полный набор без VPN. Минимальный набор включает hypr, quickshell, kitty, fish, wofi и dunst. Вариант «Только оболочка» выбирает quickshell.">L switches language. M switches between installation and unlinking. Each run starts with Full desktop selected, excluding VPN. Minimal includes hypr, quickshell, kitty, fish, wofi and dunst. Shell only selects quickshell.</p>
+        <p data-ru="Выберите набор стрелками и Enter. Пробел меняет выбор компонентов. Нажмите Enter, проверьте зависимости и конфликты, затем ещё раз нажмите Enter. По умолчанию выбрано «Нет». Tab и Enter подтверждают план. Если план изменится, проверьте его заново. Esc возвращает назад, Q завершает работу мастера.">Choose a preset with the arrows and Enter. Toggle components with Space. Press Enter to review dependencies and conflicts, then Enter again. Confirmation defaults to No. Press Tab and Enter to approve. Review the plan again if it changes. Esc goes back and Q exits the wizard.</p>
+        <p data-ru="После отмены остаются скачанные файлы и установленный Python. Чтобы снова открыть мастер, выполните ./install.sh --tui в каталоге Lunar на ветке unstable.">Cancelling leaves the checkout and any installed Python in place. To reopen the wizard, run ./install.sh --tui in your unstable checkout.</p>
         <h2 id="manual" data-ru="Ручная установка">Manual installation</h2>
-        <pre><code>git clone https://github.com/Sapo534/lunar.git ~/Lunar
+        <p data-ru="Для мастера нужна ветка unstable. В main пока доступна только командная строка. Пример ниже устанавливает все компоненты через CLI.">Choose unstable for the wizard. The current main branch only has a CLI. The example below installs all components using the CLI.</p>
+        <pre><code>git clone --branch unstable https://github.com/Sapo534/lunar.git ~/Lunar
 cd ~/Lunar
-./install.sh --dry-run
-./install.sh --cli</code></pre>
-        <p data-ru="Без списка пакетов CLI выберет все компоненты, включая пользовательские утилиты VPN. Системная служба настраивается отдельно.">Without a package list the CLI includes all components, including the VPN user tools. System service setup is separate.</p>
+./install.sh --dry-run</code></pre>
+        <p data-ru="Проверьте план перед установкой. Без списка пакетов CLI включает и утилиты VPN. Системная служба настраивается отдельно. При перенаправлении ввода или вывода запуск ./install.sh без аргументов тоже установит все компоненты.">Review the plan before installing. Without package names the CLI includes VPN user tools. System service setup is separate. With input or output redirected, ./install.sh without arguments also installs everything.</p>
+        <pre><code>./install.sh --cli</code></pre>
+        <p data-ru="Для pacman нужен sudo. В зависимости quickshell входят NetworkManager, BlueZ, UPower и PipeWire с WirePlumber. Проверьте совместимость с вашей системой. Установщик не включает системные службы.">Only pacman needs sudo during desktop installation. Quickshell dependencies include NetworkManager, BlueZ, UPower and PipeWire with WirePlumber. Check compatibility with your setup. The installer leaves service activation to you.</p>
         <h2 id="shell-only" data-ru="Сохранение настроек Hyprland">Keep your Hyprland setup</h2>
-        <p data-ru="В каталоге Lunar установите только панель и редактор. Команда qs запускает панель вручную.">From the checkout, install just the shell and editor. The last command starts the panel manually.</p>
-        <pre><code>./install.sh --dry-run quickshell
-./install.sh quickshell
-qs -p ~/.config/quickshell/lunar</code></pre>
+        <p data-ru="Из каталога Lunar проверьте план и установите только панель и редактор.">From the checkout, review the plan and install just the panel and editor.</p>
+        <pre><code>./install.sh --dry-run quickshell</code></pre>
+        <pre><code>./install.sh quickshell</code></pre>
+        <p data-ru="Если панель ещё не запущена, запустите её вручную:">If the panel is not already running, start it manually:</p>
+        <pre><code>qs -p ~/.config/quickshell/lunar</code></pre>
+        <p data-ru="Без hypr нет сочетаний клавиш Lunar, обработчиков буфера обмена и правил защиты при трансляции. Существующая история cliphist может отображаться без маскировки.">Without hypr there are no Lunar shortcuts, clipboard watchers or screen sharing rules. Existing cliphist entries may appear unmasked.</p>
         <h2 id="first-login" data-ru="Первый запуск">First login</h2>
         <p data-ru="Добавьте ~/.local/bin в PATH сеанса. После полной установки начните новый сеанс Hyprland. Нажмите левый Super и откройте настройки.">Include ~/.local/bin in your session PATH. After a full install start a new Hyprland session. Tap left Super and open Settings.</p>
       </article>
@@ -81,6 +88,9 @@ qs -p ~/.config/quickshell/lunar</code></pre>
       </article>
       <article id="news" data-icon="spark">
         <h1 data-ru="Что нового">What's New</h1>
+        <h2 id="development" data-ru="Ветка unstable">Development on unstable</h2>
+        <p data-ru="В unstable доступны двуязычный мастер установки и отдельные настройки Fish. В редакторе указана версия 0.6.0. Номер 0.6.1 в дорожной карте этой ветки обозначает этап разработки.">The unstable branch includes the bilingual installer and optional Fish configuration. The editor displays 0.6.0. On this branch, 0.6.1 is a roadmap milestone.</p>
+        <p data-ru="На 28 декабря 2026 года в публичную ветку unstable ещё не вошли исправления Wofi, распознавание резервных кодов Discord и защита меню. Проверьте свою установку перед демонстрацией экрана.">As of 28 December 2026, the public unstable branch does not yet include the Wofi fixes, Discord backup code detection or menu protection described here. Check your installation before sharing a screen.</p>
         <h2 id="release-060">0.6.0 · Personalization+</h2>
         <p data-ru="В этой версии можно переносить профили оформления, создавать палитру по обоям и просматривать изображения в истории буфера обмена.">Move appearance profiles between machines, sample a palette from your wallpaper and browse image previews in clipboard history.</p>
         <p data-ru="При обновлении подключите заново hypr и quickshell. Начните новый сеанс, чтобы заменить старые обработчики буфера обмена.">Relink hypr and quickshell when upgrading. Start a new session to replace the old clipboard watchers.</p>
@@ -94,9 +104,10 @@ qs -p ~/.config/quickshell/lunar</code></pre>
           <dt>Left Super</dt><dd data-ru="Центр управления">Control Center</dd>
           <dt>Super + Q</dt><dd>Kitty</dd>
           <dt>Super + E</dt><dd>Thunar</dd>
-          <dt>Super + Space</dt><dd>Wofi</dd>
+          <dt>Super + R / Super + Space</dt><dd>Wofi</dd>
           <dt>Super + Shift + V</dt><dd data-ru="История буфера обмена">Clipboard history</dd>
-          <dt>Super + I</dt><dd data-ru="Снимок области">Capture a region</dd>
+          <dt>Super + I</dt><dd data-ru="Снимок области в Satty">Capture a region in Satty</dd>
+          <dt>Alt + Shift</dt><dd data-ru="Переключить раскладку (США / Россия)">Switch keyboard layout (US / Russian)</dd>
         </dl>
         <h2 id="navigation" data-ru="Окна и рабочие столы">Windows and workspaces</h2>
         <dl>
@@ -120,7 +131,7 @@ qs -p ~/.config/quickshell/lunar</code></pre>
       <article id="profiles" data-icon="layers">
         <h1 data-ru="Профили">Profiles</h1>
         <h2 id="presets" data-ru="Встроенные профили">Presets</h2>
-        <p data-ru="Nightfall включает тёмную тему с верхней панелью. Daybreak — светлую с нижней панелью. Сохраните изменения как личный профиль и нажмите «Применить».">Nightfall pairs a dark theme with a top panel. Daybreak uses a light theme and bottom panel. Choose Save as new profile, name your version and click Apply.</p>
+        <p data-ru="Nightfall включает тёмную тему с верхней панелью. Daybreak — светлую с нижней панелью. Введите имя, нажмите «Сохранить как новый профиль», затем «Применить».">Nightfall pairs a dark theme with a top panel. Daybreak uses a light theme and bottom panel. Enter a name, choose Save as new profile and click Apply.</p>
         <h2 id="transfer" data-ru="Перенос">Transfer</h2>
         <p data-ru="Экспорт сохраняет текущий черновик в JSON. На другом компьютере откройте файл через импорт, проверьте доступность ресурсов и примените профиль. Обои и параметры мониторов остаются локальными.">Export writes the current draft to JSON. Import that file on another computer, review missing resources and preview before applying. Wallpaper paths and display settings stay local.</p>
       </article>
@@ -130,6 +141,9 @@ qs -p ~/.config/quickshell/lunar</code></pre>
         <p data-ru="Перетащите виджет за название или используйте стрелки. Панель на всех экранах показывает новый порядок до сохранения.">Drag widgets by their labels or use the arrow buttons to reorder them. Every panel previews the arrangement before you save.</p>
         <h2 id="workspaces" data-ru="Рабочие столы">Workspaces</h2>
         <p data-ru="Выберите точки, номера или названия. Для активного окна можно показывать приложение, заголовок или оба поля.">Choose dots, numbers or names. For the active window show the application, the title or both.</p>
+        <h2 id="screen-sharing" data-ru="Демонстрация экрана · в разработке">Screen sharing · in development</h2>
+        <p data-ru="Нужны обновлённые hypr и quickshell. С правилами Lunar для Hyprland окно истории буфера обмена скрыто при захвате рабочего пространства. Чтобы скрыть также центр управления, громкость, системный монитор, плеер, часы и меню трея, на странице «Панель» включите «Скрывать остальные меню панели при демонстрации экрана» и нажмите «Применить».">Update both hypr and quickshell. With Lunar’s Hyprland rules, workspace capture omits the clipboard history window. To cover Control Center, volume, system monitor, player, clock and tray menus too, enable Hide other panel menus during screen sharing under Panel and click Apply.</p>
+        <p data-ru="Выберите Workspaces в окне выбора источника. При захвате монитора или области могут появиться чёрные прямоугольники. Панель, заголовки окон и уведомления остаются видимыми. Сквозная проверка в Discord и OBS ещё предстоит. Перед трансляцией сделайте пробную запись с вымышленными данными.">Choose Workspaces in the share picker. Monitor and region captures can show black rectangles. The bar, titles and notifications remain visible. End-to-end testing in Discord and OBS is pending. Make a test recording with dummy data before sharing.</p>
       </article>
       <article id="windows" data-icon="windows">
         <h1 data-ru="Окна">Windows</h1>
@@ -152,6 +166,8 @@ qs -p ~/.config/quickshell/lunar</code></pre>
         <h2 id="trial" data-ru="Проверка">Test layout</h2>
         <p data-ru="Нажмите Ctrl+S для проверки. Подтвердите изменения за 15 секунд, иначе Lunar попытается вернуть прежнее расположение. Для восстановления сохранённой конфигурации используйте команду ниже.">Press Ctrl+S to test. Confirm within 15 seconds or Lunar will try to restore the previous layout. To reload your saved configuration, run:</p>
         <pre><code>hyprctl reload</code></pre>
+        <h2 id="hdr-vrr" data-ru="HDR и переменная частота обновления">HDR and variable refresh</h2>
+        <p data-ru="HDR и VRR проверены вместе на одном экране. Внешний монитор на 180 Гц и экран ноутбука на 60 Гц проверены по отдельности. Совместную работу ещё предстоит проверить. В Hyprland 0.57.2 изменение только VRR может не сработать. Проверьте Adaptive-Sync и счётчик частоты на мониторе.">HDR and VRR were verified together on one screen. The 180 Hz external monitor and 60 Hz laptop were tested separately. Simultaneous operation remains unverified. Hyprland 0.57.2 may ignore a VRR-only change. Check Adaptive-Sync and the monitor’s live refresh counter.</p>
       </article>
       <article id="animations" data-icon="curve">
         <h1 data-ru="Анимации">Animations</h1>
@@ -164,10 +180,13 @@ qs -p ~/.config/quickshell/lunar</code></pre>
         <h1 data-ru="Приложения">Applications</h1>
         <h2 id="sync" data-ru="Синхронизация цветов">Color sync</h2>
         <p data-ru="Включите синхронизацию отдельно для Kitty, Wofi и Dunst. Примените настройки, откройте новый терминал и запустите Wofi через Super + Space.">Enable sync separately for Kitty, Wofi and Dunst. Apply, open a new terminal and launch Wofi with Super + Space.</p>
+        <h2 id="wofi" data-ru="Wofi · в разработке">Wofi · in development</h2>
+        <p data-ru="В меню восемь строк. В обоих стилях полоса отмечает выбранную строку, а скруглённые углы остаются прозрачными. Если включена синхронизация Wofi или GTK, после обновления примените изменение оформления, чтобы пересоздать стили. Затем заново откройте Wofi через Super + R или Super + Space.">The launcher shows eight rows. Both styles mark the selection with a stripe and keep rounded corners transparent. If Wofi or GTK sync is enabled, apply an appearance change after upgrading to regenerate the stylesheets. Reopen Wofi with Super + R or Super + Space.</p>
         <h2 id="fish">Kitty &amp; Fish</h2>
         <p data-ru="Kitty запускает Fish. Полный и минимальный наборы добавляют двухстрочное приглашение с текущим каталогом и кодом ошибки. Снимите отметку fish, чтобы сохранить личный конфиг. Для отдельной установки выполните в каталоге Lunar:">Kitty starts Fish. The full and minimal presets include a two-line prompt with the current directory and any error status. Deselect fish to keep your own shell configuration. To add the prompt separately, run these commands from the Lunar checkout:</p>
-        <pre><code>./install.sh --dry-run fish
-./install.sh fish</code></pre>
+        <pre><code>./install.sh --dry-run fish</code></pre>
+        <pre><code>./install.sh fish</code></pre>
+        <p data-ru="Откройте новый терминал. В интерактивном режиме Fish запускается без приветствия. Оболочка входа не меняется. Чтобы вернуть прежние настройки, снимите ссылки командой ./uninstall.sh fish и восстановите файлы из резервной копии.">Open a new terminal. Interactive Fish starts without a greeting. The login shell stays unchanged. To revert, run ./uninstall.sh fish and restore the previous files from backup.</p>
         <h2 id="notifications" data-ru="Уведомления">Notifications</h2>
         <p data-ru="Размер, положение и рамка уведомлений настраиваются отдельно от палитры. После сохранения перезагрузите Dunst.">Adjust notification size, position and borders independently of the palette. Reload Dunst after saving.</p>
         <pre><code>dunstctl reload</code></pre>
@@ -183,14 +202,16 @@ qs -p ~/.config/quickshell/lunar</code></pre>
         <h1 data-ru="Буфер обмена">Clipboard</h1>
         <h2 id="history" data-ru="История">History</h2>
         <p data-ru="Нажмите Super + Shift + V. Первое нажатие на скрытый элемент открывает его, второе копирует. Маскировка действует только в окне просмотра.">Press Super + Shift + V. Activate a masked entry once to reveal it and again to copy. Masking protects only the preview.</p>
+        <h2 id="backup-codes" data-ru="Резервные коды Discord · в разработке">Discord backup codes · in development</h2>
+        <p data-ru="По умолчанию обработчик из hypr исключает из новых записей текст, похожий на резервные коды Discord. Он распознаёт подписи на русском и английском, списки и отдельные коды. При повторном открытии окна Lunar проверяет старые записи для маскировки. Оригиналы остаются в cliphist. Возможны пропуски и ложные срабатывания.">By default the hypr helper excludes likely Discord backup codes from new captures. It recognizes English and Russian labels, lists and individual codes. Masking rechecks existing previews when you reopen the popup. Originals remain in cliphist. Detection can miss codes or flag ordinary text.</p>
         <h2 id="retention" data-ru="Лимит записей">Retention</h2>
-        <p data-ru="Если записей больше лимита (по умолчанию 50), захват приостанавливается. Увеличьте лимит или проверьте список удаления. Удаление необратимо.">Capture pauses when history exceeds the saved limit (50 by default). Raise the limit or review removal of older entries. Deletion is permanent.</p>
+        <p data-ru="Если записей больше лимита (по умолчанию 50), захват приостанавливается. Увеличьте лимит и нажмите «Сохранить правила» или выберите «Проверить удаление» и проверьте число старых записей. Подтверждённое удаление необратимо.">Capture pauses when history exceeds the saved limit (50 by default). Raise the limit and click Save rules, or use Review removal to check how many old entries would be deleted. Confirmed deletion is permanent.</p>
       </article>
       <article id="vpn" data-icon="shield" data-group="Integrations" data-group-ru="Интеграции">
         <h1>Lunar VPN</h1>
         <h2 id="vpn-install" data-ru="Установка">Setup</h2>
         <p data-ru="Пакет vpn добавляет пользовательские утилиты. Системная служба Xray и правила сети требуют отдельной настройки. Они влияют на весь компьютер.">The optional vpn package adds user tools. Xray and its privileged helpers need separate setup and affect networking for the entire host.</p>
-        <a href="https://github.com/Sapo534/lunar/blob/main/docs/lunar-vpn.md" data-ru="Установка, безопасность и восстановление ↗">Setup, security and recovery guide ↗</a>
+        <a href="https://github.com/Sapo534/lunar/blob/unstable/docs/lunar-vpn.md" data-ru="Установка, безопасность и восстановление ↗">Setup, security and recovery guide ↗</a>
         <h2 id="connections" data-ru="Подписки">Subscriptions</h2>
         <p data-ru="После настройки откройте подписки и добавьте доверенный источник. Изменения VPN применяются сразу.">After setup, open Subscriptions and add a trusted source. VPN changes take effect immediately.</p>
         <pre><code>lunar-settings vpn subscriptions</code></pre>
@@ -202,14 +223,16 @@ qs -p ~/.config/quickshell/lunar</code></pre>
       <article id="updating" data-icon="refresh" data-group="Maintenance" data-group-ru="Обслуживание">
         <h1 data-ru="Обновление">Updating</h1>
         <h2 id="checkout" data-ru="Исходный код">Checkout</h2>
-        <p data-ru="Сохраните черновики: Quickshell может автоматически перезагрузить изменённые файлы. Проверьте локальные изменения и обновите ветку из доверенного источника.">Save drafts first: Quickshell can reload modified files immediately. Check local changes and update your branch from a trusted source.</p>
+        <p data-ru="Сохраните черновики: Quickshell может сразу перезагрузить изменённые файлы. Проверьте ветку и источник обновления, сохраните локальные изменения.">Save drafts first: Quickshell can reload modified files immediately. Check the branch and upstream and preserve local changes.</p>
         <pre><code>cd ~/Lunar
-git status --short
-git pull --ff-only</code></pre>
+git status -sb</code></pre>
+        <p data-ru="Если всё готово, обновите ветку. При ошибке остановитесь.">When ready, update the branch. Stop if the command fails.</p>
+        <pre><code>git pull --ff-only</code></pre>
         <h2 id="relink" data-ru="Обновление ссылок">Relink packages</h2>
         <p data-ru="Повторите установку с прежним набором компонентов. Пример для hypr и quickshell:">Run the installer with your previous selection. For example, for hypr and quickshell:</p>
-        <pre><code>./install.sh --dry-run hypr quickshell
-./install.sh hypr quickshell</code></pre>
+        <pre><code>./install.sh --dry-run hypr quickshell</code></pre>
+        <pre><code>./install.sh hypr quickshell</code></pre>
+        <p data-ru="Начните новый сеанс Hyprland, чтобы обновить обработчики буфера обмена, меню трея и правила захвата.">Start a new Hyprland session to refresh clipboard watchers, tray menus and capture rules.</p>
       </article>
       <article id="backups" data-icon="archive">
         <h1 data-ru="Резервные копии">Backups</h1>
@@ -221,9 +244,9 @@ git pull --ff-only</code></pre>
       <article id="uninstall" data-icon="trash">
         <h1 data-ru="Удаление">Uninstallation</h1>
         <h2 id="unlink" data-ru="Снятие ссылок">Remove links</h2>
-        <p data-ru="Выключите ненужные интеграции и сохраните настройки. Из каталога Lunar выполните:">Disable unwanted integrations and apply your changes. From your Lunar directory run:</p>
-        <pre><code>./uninstall.sh --dry-run
-./uninstall.sh</code></pre>
+        <p data-ru="Выключите ненужные интеграции и примените изменения. Если включена блокировка сети VPN, отключите её на самом компьютере командой xray-servers lock off до снятия ссылок. В каталоге Lunar проверьте план, затем снимите ссылки:">Disable unwanted integrations and apply. If the VPN kill switch is active, run xray-servers lock off locally before unlinking. From your Lunar directory, review the plan and then remove the links:</p>
+        <pre><code>./uninstall.sh --dry-run</code></pre>
+        <pre><code>./uninstall.sh</code></pre>
         <h2 id="remaining" data-ru="Что останется">What stays</h2>
         <p data-ru="Зависимости, резервные копии, системные службы и личные настройки сохранятся. Для выборочного удаления укажите имена компонентов в обеих командах.">Dependencies, backups, system services and personal settings remain. To remove specific packages, append their names to both commands.</p>
       </article>
@@ -235,14 +258,17 @@ git pull --ff-only</code></pre>
         <h2 id="errors" data-ru="Ошибки конфигурации">Configuration errors</h2>
         <pre><code>hyprctl configerrors</code></pre>
         <p data-ru="Проверьте личные правила в ~/.config/lunar/hardware.lua. При ошибке сохранения проверьте права и символьные ссылки в каталогах назначения.">Review personal rules in ~/.config/lunar/hardware.lua. If saving fails, check permissions and symlinks in the destination directories.</p>
-        <a href="https://github.com/Sapo534/lunar/blob/main/docs/lunar-settings.md#saving-and-recovery" data-ru="Руководство по восстановлению ↗">Saving and recovery guide ↗</a>
+        <a href="https://github.com/Sapo534/lunar/blob/unstable/docs/lunar-settings.md#saving-and-recovery" data-ru="Руководство по восстановлению ↗">Saving and recovery guide ↗</a>
+        <h2 id="bootstrap-source" data-ru="Версия скрипта установки">Bootstrap version</h2>
+        <p data-ru="Скрипт на GitHub Pages использует unstable. При локальном просмотре ссылка ниже открывает файл из репозитория, где пока указана main. В этой ветке мастер ещё недоступен.">The GitHub Pages script uses unstable. In a local preview the link below opens the repository copy, which targets main. The wizard is not yet available there.</p>
+        <a href="install.sh" data-ru="Скрипт рядом с этой страницей">Script bundled with this page</a>
       </article>
       <nav id="pager" aria-label="Adjacent pages"></nav>
     </main>
     <aside>
       <b data-ru="На этой странице">On this page</b>
       <nav id="contents" aria-label="On this page"></nav>
-      <a href="https://github.com/Sapo534/lunar/edit/main/site/index.html">
+      <a href="https://github.com/Sapo534/lunar/edit/unstable/site/index.html">
         <svg><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z"/></svg>
         <span data-ru="Править страницу">Edit this page</span>
       </a>
