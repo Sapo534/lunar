@@ -52,6 +52,10 @@ Reload Dunst (`dunstctl reload`), reopen Kitty or launch Wofi with the Lunar
 shortcuts as appropriate. Start a new session for toolkit changes.
 See [activation and reset](docs/lunar-settings.md#desktop-integrations).
 
+**Wofi in 0.6.1:** The launcher highlights the selected row and keeps rounded
+corners transparent. If Wofi or GTK palette sync is enabled, [regenerate the
+stylesheets](docs/lunar-settings.md#wofi-v061) after upgrading.
+
 ## Installation
 
 Use an up-to-date Arch Linux system with Git and sudo. Run the installer

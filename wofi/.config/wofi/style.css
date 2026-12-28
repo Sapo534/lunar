@@ -1,36 +1,46 @@
-window {
-  margin: 0px;
-  border: 2px solid #333333;
-  background-color: #111111;
-  border-radius: 12px;
+#window {
+  background: transparent;
+  color: #eeeeee;
   font-family: "JetBrainsMono Nerd Font";
 }
 
-#input {
-  margin: 5px;
-  border: none;
-  color: #ffffff;
-  background-color: #222222;
-  border-radius: 8px;
-}
-
-#inner-box {
-  margin: 5px;
-  border: none;
-  background-color: transparent;
-}
-
 #outer-box {
-  margin: 5px;
+  padding: 8px;
+  background: #101010;
+  border: 2px solid #303030;
+  border-radius: 12px;
+}
+
+#input {
+  margin-bottom: 6px;
   border: none;
-  background-color: transparent;
+  background: #202020;
+  color: #eeeeee;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+#entry {
+  padding: 5px 8px;
+  border-radius: 8px;
+  outline: none;
+  color: #eeeeee;
+}
+
+#entry:hover {
+  background-color: #202020;
 }
 
 #entry:selected {
-  background-color: #333333;
-  border-radius: 8px;
+  background-color: #303030;
+  box-shadow: inset 3px 0 #e8e8e8;
 }
 
-#text:selected {
-  color: #ffffff;
+#entry list {
+  background-color: #171717;
+  color: #eeeeee;
+}
+
+#text {
+  color: #eeeeee;
 }

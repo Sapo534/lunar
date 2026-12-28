@@ -1,6 +1,6 @@
 show=drun
-width=400
-height=300
+width=500
+lines=8
 always_parse_user=true
 show_all=false
 term=foot

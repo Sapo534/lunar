@@ -13,7 +13,7 @@ navigation on small screens. Content must scroll at high scale and support
 English and Russian. Only expose working pages. See the [roadmap](TODO.md)
 for planned features.
 
-## Running v0.6.0
+## Running v0.6.1
 
 [Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
 Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
@@ -29,7 +29,7 @@ an application fills the command field for review. Saving and running it are
 separate actions. See [VPN controls and storage](lunar-vpn.md#quick-controls-and-settings).
 
 The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-controls)
-are proposals for later versions. In 0.6.0, switching servers and checking
+are proposals for later versions. In 0.6.1, switching servers and checking
 the tunnel require a user action.
 
 **Statistics** shows the current session from the panel's shared TUN sampler.
@@ -267,6 +267,17 @@ Turning a switch off and applying removes the corresponding generated file.
 Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
+
+### Wofi (v0.6.1)
+
+The Wofi package uses a 500-pixel content width and eight result rows. An
+accent stripe marks the selected row. Both styles draw the rounded panel
+inside a transparent window. GTK 3 palette sync leaves the background of
+windows named `#window` to the application so the corners stay transparent.
+
+After upgrading, apply an appearance change in Lunar Settings to regenerate
+enabled stylesheets, then reopen Wofi. With both Wofi and GTK sync disabled,
+just reopen Wofi. No new dependencies or settings migration are required.
 
 ## Shell controls
 
@@ -643,7 +654,7 @@ content for testing. Never test retention changes on live history.
 
 ## Planned features
 
-The [roadmap](TODO.md) tracks work after v0.6.0. Keep navigation and drafts in
+The [roadmap](TODO.md) tracks work after v0.6.1. Keep navigation and drafts in
 QML. Render only owned files and give each integration an opt-out.
 
 ### Shortcuts and system settings (v0.7–v0.8)

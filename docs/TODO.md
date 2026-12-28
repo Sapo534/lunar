@@ -164,6 +164,12 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 - [x] Test masked previews, image copying, date boundaries and keyboard
       navigation with synthetic history and an isolated clipboard.
 
+## v0.6.1 — Wofi appearance
+
+- [x] Keep [Wofi's rounded corners](lunar-settings.md#wofi-v061) transparent
+      with and without GTK 3 palette sync.
+- [x] Highlight the selected row in both styles and fit eight full rows.
+
 ## v0.7 — Keybindings
 
 - [ ] Browse, record, edit and reset keyboard shortcuts.
