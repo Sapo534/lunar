@@ -15,6 +15,11 @@ for planned features.
 
 ## Running v0.6.1
 
+Use the [command-line installer on main](../README.md#installation).
+For the launcher and editor requirements, see [Launching the editor](#launching-the-editor).
+
+### VPN
+
 [Lunar VPN](lunar-vpn.md) has quick controls in Control Center and a page in
 Lunar Settings when `~/.local/bin/xray-servers` is executable. Open it with
 `lunar-settings vpn` or append `general`, `subscriptions`, `bypass`, `security`,
@@ -63,7 +68,8 @@ enter a six-digit hexadecimal color or use the RGB sliders. Editing a color
 or resetting the palette selects Custom. **Language** includes a system
 default. **Apply** (`Ctrl+S`) saves the appearance and language draft. **Cancel**
 (`Esc`) or closing the window discards unapplied changes. [Displays](#displays)
-uses a separate draft and confirmation step.
+uses a separate draft and confirmation step. The appearance shortcuts are
+inactive on VPN and Clipboard history. Use **Save rules** for clipboard edits.
 
 ## Appearance profiles (v0.6.0)
 
@@ -263,7 +269,8 @@ files or reload clients. The paths below are relative to `$XDG_CONFIG_HOME`.
 | GTK 3/4 | `lunar/gtk/gtk-{3,4}.0/settings.ini`, `gtk-{3,4}.0/gtk.css` | Next session; GTK reads the palette on application startup |
 | Qt 6 | `qt6ct/qt6ct.conf`, `lunar/qt-colors.conf` | Next session with the qt6ct platform theme |
 
-Turning a switch off and applying removes the corresponding generated file.
+Turning a switch off and applying removes its overrides. Shared files such
+as `appearance.lua` and the Dunst drop-in remain while another option uses them.
 Use the same activation steps to restore a client's original appearance.
 Unstowing the packages leaves these user files in place; disable sync before
 uninstalling if you want to remove them.
@@ -296,6 +303,13 @@ the panel horizontally if the fixed widgets exceed the screen width.
 The running shell previews these changes on every screen. Cancel or closing
 the editor restores the saved panel. **Reset panel** stages the shipped
 layout. Without a running shell the editor can still save the arrangement.
+
+The system monitor keeps its own widget preferences in `~/.config/lunar/monitor.json`.
+GPU readings depend on `nvidia-smi` or AMD driver counters. Calendar events
+and alarms live in `~/.local/share/lunar/planner.json`. Neither file is part
+of an appearance profile.
+
+### Window and notification controls
 
 - **Windows → Manage window behavior** independently controls Dwindle or
   Master tiling and pointer focus. Turning it off removes those overrides.
@@ -346,8 +360,17 @@ it requests a Hyprland reload. If the watchdog itself is killed during a trial,
 run `hyprctl reload` to restore the saved configuration. To recover from a
 confirmed unusable layout, move `lunar/displays.lua` out of the config directory
 from a text console and restart the session. Check personal `hardware.lua`
-rules if the problem persists. Physical HDR and variable refresh behavior
-still need hardware testing.
+rules if the problem persists.
+
+HDR and variable refresh were verified together on a single display. If VRR
+is unavailable, check the monitor's Adaptive-Sync setting. On Hyprland 0.57.2,
+changing only VRR can leave the previous policy active. Check for conflicting
+`hardware.lua` rules and use the monitor's live refresh counter to confirm
+that the refresh rate follows the frame rate.
+
+Resolution changes and rollback were checked on one display. A 180 Hz external
+monitor and a 60 Hz laptop were tested separately. For outstanding mixed-rate,
+hotplug and resume checks, see [hardware verification](TODO.md#hardware-verification).
 
 ## Personalization
 

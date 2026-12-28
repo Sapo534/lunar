@@ -1,4 +1,4 @@
-# Lunar VPN 0.6.0
+# Lunar VPN
 
 Lunar VPN manages a system Xray service from **Control Center → VPN**.
 The selected server and firewall affect the host. Use a local session for
@@ -138,8 +138,12 @@ action interrupts the session. CLI equivalents are `xray-servers traffic on`,
 
 ## Install or upgrade
 
-From **0.5.4**, save any open drafts and update the checkout. Relink `hypr`
-and `quickshell` for the clipboard helper and its settings page, then start
+**Existing installations:** the 0.6.1 Wofi changes require no VPN migration,
+system helper update or Xray restart. Follow the [desktop update steps](../README.md#updating-and-removing-lunar).
+Skip the privileged setup below if the current helpers are already installed.
+
+From **0.5.3 or 0.5.4**, relink `hypr` and `quickshell` on a full desktop
+for the clipboard helper and its settings page, then start
 a new Hyprland session. Install `python-pillow` if the installer did not
 provide it; it supplies image previews. No system helper update, Xray restart
 or VPN setting migration is required. See [Clipboard history](lunar-settings.md#clipboard-history-v060)
@@ -152,6 +156,11 @@ required for that patch alone. No settings are reset.
 From **0.5.2** (`07b0cf5`), also relink the `vpn` package as in step 2 to
 include all new VPN QML files; follow the 0.6.0 `hypr` and `quickshell` steps
 above. No system helper update or Xray restart is required for the UI upgrades.
+
+### First installation
+
+Run the commands from the Lunar checkout. Include `~/.local/bin` in your
+session `PATH` for the launchers and recovery commands.
 
 1. Install a recent Xray with TUN support, `/usr/bin/xray` and `xray.service`
    with `CAP_NET_ADMIN` (e.g. `xray-bin` on Arch). Lunar uses systemd, sudo,
@@ -174,11 +183,11 @@ above. No system helper update or Xray restart is required for the UI upgrades.
    the group applies its first server, and the arrow shows the individual
    endpoints. Installing the patch alone does not rewrite `config.json` or
    change the current tunnel.
-6. On an upgrade from 0.5.1, rerun `./install.sh vpn quickshell`, then
-   `sudo ./vpn-system/install-system.sh`, then `sudo systemctl restart xray.service`
-   if the unit does not come up. Reapply the selected server in Control Center
-   so the regenerated `config.json` uses the current runtime template logic
-   and drops duplicate DNS rules.
+
+**Upgrading from 0.5.1:** repeat steps 2–4, then run `sudo systemctl restart xray.service`
+if the unit does not come up. Reapply the selected server in Control Center
+so the regenerated `config.json` uses the current runtime template logic
+and drops duplicate DNS rules.
 
 ## Connection and DNS
 
@@ -278,7 +287,7 @@ still writes a plaintext cache when explicitly invoked.
 ## Design for future VPN controls
 
 The 0.5.3 design work covers the following proposals. Implementation is
-deferred. Version 0.6.0 has no dedicated panel widget, VPN notifications,
+deferred. Lunar has no dedicated panel widget, VPN notifications,
 background HTTPS checks or automatic server changes.
 
 ### Panel widget and quick actions
@@ -454,7 +463,7 @@ for user-facing behavior, storage and defaults.
 
 ### Verification and follow-up
 
-- The staged code passed all 139 tests in a disposable checkout. Qt 6
+- At the 0.5.3 closeout, all 139 tests passed in a disposable checkout. Qt 6
   `qmllint` reported six existing warnings in `shell.qml` and no new ones.
   `bash -n`, `git diff --check`, desktop entry validation and `visudo -cf`
   on a temporary rendered file passed. Earlier offscreen snapshots at 360

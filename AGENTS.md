@@ -14,13 +14,17 @@ necessarily implemented. Check the actual files and installed APIs first.
   root so shared imports resolve. Do not start a second bar or background services.
 - `quickshell/.local/`: launcher and desktop entry in the same Stow package.
 - `hypr/.config/hypr/`: `hyprland.lua` loads the `config/` modules;
-  `hyprpaper.conf` controls wallpapers.
+  `hyprpaper.conf` controls wallpapers. `hypr/.local/bin/lunar-clipboard`
+  handles capture, previews and retention. Use only synthetic data in tests.
 - `kitty/`, `wofi/`, `dunst/`: application configurations. `wallpapers/`
   contains source artwork. `vpn/` and `vpn-system/` have separate ownership
   and privileges; they are not part of the appearance editor.
 - `.packages` lists the allowed Stow packages. `install.sh` maps them to Arch
   dependencies and handles backups and deployment. `uninstall.sh` shares its
-  unlink logic. `adopt.sh` moves existing files into the checkout.
+  unlink logic. On `main`, installation is CLI-only and defaults to all
+  packages. `adopt.sh` moves existing files into the checkout.
+- Check the version label in `settings/SettingsWindow.qml` against the
+  [roadmap](docs/TODO.md) and published releases separately.
 
 ## Rules
 
@@ -45,6 +49,9 @@ necessarily implemented. Check the actual files and installed APIs first.
 ## Checks
 
 Run relevant checks from the repository root; report what was actually tested.
+For documentation, check local links, heading anchors and command examples
+against `./install.sh --help` and `.packages`. Use a disposable home and
+isolated XDG directories for Hyprland validation: the config loads personal Lua.
 
 ```sh
 git diff --check

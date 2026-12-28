@@ -3,7 +3,11 @@
 Arch Linux dotfiles for **Hyprland**, with a desktop shell and a settings
 editor built in **Quickshell**. Rearrange the panel, try a palette, or
 switch between English and Russian. Preview changes on every screen and
-press `Esc` to go back.
+press `Esc` to discard the appearance preview.
+
+This guide covers **main (0.6.1)**. As of 2026-12-28, GitHub's `main` and
+latest release still show 0.6.0. Check the version in Lunar Settings before
+following the Wofi upgrade steps.
 
 [Latest release](https://github.com/Sapo534/lunar/releases/latest) ·
 [Installation](#installation) ·
@@ -20,7 +24,8 @@ layout. [View the original screenshot and release notes](https://github.com/Sapo
 
 Open **Control Center → Settings → Open Lunar Settings** or run `lunar-settings`.
 The editor runs separately from the panel. **Apply** (`Ctrl+S`) saves the
-draft. **Cancel** (`Esc`) or closing the window discards pending edits.
+appearance draft. **Cancel** (`Esc`) or closing the window discards pending
+appearance edits. Displays, clipboard rules and VPN actions have separate controls.
 
 | Page | What you can change |
 | --- | --- |
@@ -40,9 +45,11 @@ The JSON includes unsaved visual edits. On the other machine, choose
 **Preview profile → Apply**. Wallpapers and display assignments stay local.
 
 **Display changes have a separate confirmation step.** Choose **Test layout**
-and select **Keep** within 15 seconds. A separate process restores the previous
-layout on timeout or editor exit. HDR and VRR on physical monitors with
-different refresh rates still need testing.
+and select **Keep** within 15 seconds. A watchdog attempts to restore the
+previous layout on timeout or editor exit. HDR and VRR were verified together
+on one display. The 180 Hz monitor and 60 Hz laptop were tested separately.
+Simultaneous mixed refresh rates and VRR-only changes still need
+[hardware verification](docs/TODO.md#hardware-verification).
 
 Desktop integrations start disabled unless a maintainer ships overrides in
 the default profile. Lunar automatically reloads Hyprland
@@ -62,10 +69,11 @@ Use an up-to-date Arch Linux system with Git and sudo. Run the installer
 as your desktop user. The desktop uses Lua-based Hyprland configuration;
 the settings editor uses Qt 6, Quickshell and Python 3.
 
-**Review the dry run first.** A full install links every package in
-[`.packages`](.packages), including Hyprland keybindings and startup programs.
+**Review the dry run first.** On `main`, `./install.sh` runs the CLI directly.
+Without package names it links every package in [`.packages`](.packages),
+including Hyprland keybindings, startup programs and the VPN user tools.
 The [Hyprland startup configuration](hypr/.config/hypr/config/autostart.lua)
-starts two clipboard watchers. **Upgrading to 0.6.0?**
+starts two clipboard watchers. **Upgrading from before 0.6.0?**
 Relink `hypr` and `quickshell` and start a new Hyprland session. Old watchers
 ignore the new rules. If the existing history exceeds the default 50 entries,
 new captures pause. Raise the limit or confirm removal of the excess in
@@ -73,18 +81,27 @@ new captures pause. Raise the limit or confirm removal of the excess in
 Image previews use `python-pillow`. Masking protects only the popup preview.
 Activate a masked entry once to reveal it and again to copy it.
 
+For a new installation, use a free checkout path. Stop if cloning fails.
+
 ```sh
-git clone https://github.com/Sapo534/lunar.git ~/Lunar
+git clone --branch main https://github.com/Sapo534/lunar.git ~/Lunar
 cd ~/Lunar
 ./install.sh --dry-run
-./install.sh
 ```
+
+Check the proposed backups and dependencies, then run `./install.sh` for
+all packages or [select just the shell](#keeping-an-existing-hyprland-setup).
+`--yes` skips pacman's confirmation. `--no-deps` skips the dependency check
+and installation; GNU Stow and runtime dependencies must already be installed.
+Selecting only `hypr` installs Quickshell but does not link the Lunar shell.
 
 The installer checks providers with `pacman -T`, installs missing dependencies
 with `sudo pacman -S --needed`, then links the selected packages with GNU
 Stow. Keep the checkout in place. Start a new Hyprland session after a full
 install and ensure `~/.local/bin` is on your `PATH`. The installer leaves
-network manager selection and system service activation to you.
+system service activation to you. The `quickshell` package pulls in NetworkManager,
+BlueZ, UPower and PipeWire audio with WirePlumber for the corresponding controls.
+Check your existing network and audio setup before installing.
 
 **Maintainers:** To [set a default appearance for new installations](docs/lunar-settings.md#default-profile-for-new-installations),
 place a reviewed Lunar profile export at `defaults/appearance.json`. This file
@@ -94,7 +111,9 @@ is optional. Updates keep existing settings and profiles.
 
 Select just the shell and editor to keep your current Hyprland configuration.
 The editor also works on its own. Some integrations require the corresponding
-Lunar package.
+Lunar package. Without `hypr`, the clipboard rules page is hidden and there
+are no Lunar watchers or shortcuts. An existing `cliphist` database can
+appear as an **unmasked** text list.
 
 ```sh
 ./install.sh --dry-run quickshell
@@ -103,7 +122,10 @@ lunar-settings
 ```
 
 To start the bar manually, run `qs -p ~/.config/quickshell/lunar` once.
-Use `--no-deps` only if you already have the dependencies and Stow.
+
+**Terminal:** `kitty` installs and starts Fish, using your own Fish settings.
+Kitty defaults to 95% opacity and zero window padding. Wofi specifies `foot`
+for terminal applications; install it separately if needed.
 
 **Optional integrations:** `hypremoji` (Super+Period) is available from the
 AUR. The `vpn` package links user tools only. Xray and its privileged service
@@ -122,8 +144,8 @@ Profile encryption and the host-wide kill switch both start off.
 disconnect remote sessions and blocks direct traffic even when Xray stops.**
 Use `xray-servers lock off` locally to restore normal routing.
 
-Version 0.6.0 keeps tunnel diagnostics available when profiles are locked,
-reports unreadable bypass lists and shows subscription refresh errors in
+Diagnostics remain available when profiles are locked. Lunar reports
+unreadable bypass lists and shows subscription refresh errors in
 **Details**. From 0.5.3 or 0.5.4, save any open drafts, update the checkout
 and relink `hypr` and `quickshell` as described under [Installation](#installation).
 From 0.5.2, also relink `vpn` for the VPN UI and commands. From earlier
@@ -149,19 +171,34 @@ These are the defaults from the [Hyprland package](hypr/.config/hypr/config/keyb
 ## Updating and removing Lunar
 
 Save any open draft before updating: Quickshell can reload source files
-as they change. After pulling updates, rerun `./install.sh --dry-run` and
-`./install.sh` with the same package selection to link new files.
+as they change. In the original checkout, run `git status -sb`. Preserve local
+edits and verify the upstream before `git pull --ff-only`. Stop if it fails.
+Repeat the dry run and install with your original package list, for example:
+
+```sh
+./install.sh --dry-run hypr quickshell wofi
+./install.sh hypr quickshell wofi
+```
+
+For a full install, omit the names in both commands. Review the
+[Wofi upgrade steps](docs/lunar-settings.md#wofi-v061) and start a new
+Hyprland session after startup changes.
 
 - **Backups:** the installer moves conflicts into a unique directory under
   `~/.dotfiles-backup/` and prints its path. Relative paths are preserved.
 - **Personal settings:** Lunar stores preferences in `$XDG_CONFIG_HOME/lunar`
   (normally `~/.config/lunar`). Keep machine-specific rules in `hardware.lua`
   there. Hyprland loads them last.
-- **Removal:** disable any integrations whose generated files you want removed
-  and apply first. Run `./uninstall.sh --dry-run`, then `./uninstall.sh`.
+- **Removal:** if enabled, [disable the VPN kill switch locally](docs/lunar-vpn.md#kill-switch)
+  before unlinking `vpn`. Disable unwanted integrations and apply to remove
+  their generated files. Run `./uninstall.sh --dry-run`, then `./uninstall.sh`.
   Pass package names to unlink only those packages. Installed dependencies,
-  backups and personal data remain. Restore previous files from the backup
-  after unlinking.
+  system services, backups and personal data remain. After unlinking, restore
+  the desired backup files to their original paths, preserving any newer edits.
+- **Failed install:** check the log and retry the same dry run. If Stow fails,
+  the installer tries to restore conflicts to vacant paths. Dependencies and
+  partial links can remain. A [default profile failure](docs/lunar-settings.md#default-profile-for-new-installations)
+  after linking leaves the links in place.
 
 See [saving and recovery](docs/lunar-settings.md#saving-and-recovery) for
 conflicting edits, linked directories and interrupted saves.

@@ -1,6 +1,7 @@
 # Lunar Settings roadmap
 
-Track shipped work with `[x]`. Keep incomplete features out of the visible UI.
+Use `[x]` for completed work in this checkout. Implementation, physical testing
+and publication are separate tasks. Keep incomplete features out of the visible UI.
 See [architecture and acceptance checks](lunar-settings.md) and
 [design constraints for planned features](lunar-settings.md#planned-features).
 
@@ -42,7 +43,24 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [x] Configure resolution, refresh rate, rotation, scale, HDR and VRR per output.
 - [x] Restore the last working layout after 15 seconds without confirmation,
       even if the editor exits.
-- [ ] Verify HDR, VRR and recovery on physical displays with different refresh rates.
+
+### Hardware verification
+
+- [x] Verify HDR on a physical monitor.
+- [x] Verify 180 Hz on an external monitor and 60 Hz on a laptop separately.
+- [x] Verify resolution changes and rollback on a single display.
+- [x] Confirm that the monitor's refresh rate follows the frame rate with HDR enabled.
+- [ ] Verify that changing only VRR in Lunar Settings takes effect and rolls
+      back on Hyprland 0.57.2 without a manual workaround.
+- [ ] Run two displays at different refresh rates simultaneously. Check scaling,
+      window movement and the 15-second rollback on both screens.
+- [ ] Test monitor power cycling and physical cable removal separately. Check
+      that Settings refreshes and windows remain accessible on the active screen.
+- [ ] Reconnect to the same port and check layout, modes, HDR where supported,
+      per-display wallpapers and exactly one panel per screen.
+- [ ] Disconnect one display during a layout trial. Verify that the remaining
+      screen stays usable and the unconfirmed layout is discarded.
+- [ ] Check display and panel recovery after suspend and resume.
 
 ## v0.5 — Shell
 
@@ -73,7 +91,7 @@ See [architecture and acceptance checks](lunar-settings.md) and
       a group applies its first server; expanding it allows direct selection.
 - [ ] Verify the kill switch, recovery and profile encryption with a real provider
       and keyring on a disposable desktop session.
-- [ ] Package v0.5.2 only on explicit request. See the
+- [x] Publish [v0.5.2](https://github.com/Sapo534/lunar/releases/tag/v0.5.2). See the
       [handoff notes](lunar-vpn.md#development-handoff).
 
 ## v0.5.3 — VPN experience
@@ -123,7 +141,7 @@ verification and remaining manual checks.
 
 - [ ] Verify the 0.5.3 layout, graph, check cancellation, error details and
       diagnostics with a real provider in a disposable desktop session.
-- [ ] Package 0.5.3 only on explicit request.
+- [x] Publish [v0.5.3](https://github.com/Sapo534/lunar/releases/tag/v0.5.3).
 
 Future implementation, with no target version assigned:
 
