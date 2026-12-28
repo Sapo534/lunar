@@ -22,12 +22,28 @@ DEFAULTS = {
     "version": 1, "limit": 50, "excludeText": False, "excludeImages": False,
     "excludeSensitive": True, "patterns": [], **DISPLAY,
 }
+BACKUP_LABEL = r"(?:backup[ _-]?codes?|recovery[ _-]?codes?|резервны[ей] коды?|коды? восстановления)"
+BACKUP_CODE = r"[a-zA-Z0-9]{4}[ -]?[a-zA-Z0-9]{4}"
 SENSITIVE = re.compile(
     r"-----begin (?:[a-z0-9]+ )*private key-----|"
     r"\b(?:password|passwd|api[_-]?key|(?:access[_-]?)?token|secret|пароль)['\"]?\s*[:=]|"
+    rf"\bdiscord[ _-]+{BACKUP_LABEL}\b|"
+    rf"\b{BACKUP_LABEL}\b\s*(?:[:=]|discord\b|(?:[*•-]\s*)?{BACKUP_CODE}\b)|"
     r"\bauthorization:\s*(?:bearer|basic)\b|\b(?:vless|vmess|trojan)://",
     re.IGNORECASE,
 )
+BACKUP_PAIR = re.compile(rf"(?<![\w-]){BACKUP_CODE}[\s,;]+(?:[*•-]\s*)?{BACKUP_CODE}(?![\w-])")
+
+
+def is_sensitive(text: str) -> bool:
+    if SENSITIVE.search(text):
+        return True
+    # cliphist flattens line breaks. Avoid treating ordinary eight-letter words as codes.
+    value = text.strip()
+    single = re.fullmatch(rf"(?:[*•-]\s*)?({BACKUP_CODE})", value)
+    if single:
+        return bool(re.search(r"[-0-9]", single[1]))
+    return any(re.search(r"[-0-9]", pair[0]) for pair in BACKUP_PAIR.finditer(value))
 
 
 def validate(settings: dict[str, Any]) -> None:
@@ -137,7 +153,7 @@ def capture(kind: str, data: bytes, settings: dict[str, Any]) -> None:
     sensitive = False
     if kind == "text":
         text = data.decode("utf-8").casefold()
-        sensitive = bool(SENSITIVE.search(text))
+        sensitive = is_sensitive(text)
         if settings["excludeSensitive"] and sensitive:
             return
         if any(pattern.casefold() in text for pattern in settings["patterns"]):
@@ -191,7 +207,7 @@ def listing(settings: dict[str, Any], config: Path) -> int:
             ratio = int(dimensions[1]) / max(1, int(dimensions[2]))
         text = "" if image else raw.decode("utf-8", "replace")
         # Older truncated entries may contain credentials beyond the preview.
-        sensitive = not image and bool(item.get("sensitive", text.endswith("…")) or SENSITIVE.search(text))
+        sensitive = not image and (item.get("sensitive", text.endswith("…")) or is_sensitive(text))
         masked = sensitive and settings["maskSensitive"]
         entries.append({
             "id": str(number), "at": item.get("at", 0), "image": bool(image), "ratio": ratio,

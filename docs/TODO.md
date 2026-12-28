@@ -187,6 +187,8 @@ See the [installation and website guide](installation.md).
 
 - [x] Fix [Wofi selection and rounded corners](lunar-settings.md#wofi-v061)
       with and without GTK 3 palette sync.
+- [x] Detect Discord backup codes during clipboard capture and mask matching
+      previews in existing history.
 - [x] Add an English and Russian terminal installer with desktop presets,
       package selection, dry-run review, confirmation and selective unlinking.
 - [x] Preserve CLI automation and keep privileged VPN setup separate.

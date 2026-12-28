@@ -604,8 +604,12 @@ explicit Lunar limit takes precedence over `cliphist`'s configured maximum.
 Text and images are enabled by default. `wl-paste` events marked sensitive,
 empty selections and unknown states are always skipped. The optional
 sensitive-text detector is on by default and checks for common password,
-token and key assignments, authorization headers, private key headers and
-some proxy URLs. Detection can miss secrets or exclude ordinary text.
+token and key assignments, authorization headers, private key headers,
+some proxy URLs and Discord-style backup codes. It recognizes English and
+Russian backup code labels, code lists and standalone eight-character codes
+with a digit or a central hyphen. An unlabeled word of eight letters can
+pass through, and an eight-digit ID can be excluded. Reopening the popup
+rechecks existing previews without deleting stored entries.
 Images are not scanned for text. Additional phrases are literal, case
 insensitive substrings of the complete UTF-8 text, one per line (up to 32
 phrases of 128 printable characters). There are no regular expressions or

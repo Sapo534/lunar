@@ -76,6 +76,41 @@ def test_exclusions_precede_storage(env: dict[str, str], tmp_path: Path) -> None
     assert call(env, "status")["count"] == 3
 
 
+@pytest.mark.parametrize("text", [
+    "ab1c-d2ef", "A1bc2de3", "12345678", "abcd-efgh", "ab1c d2ef", "* ab1c-d2ef",
+    "Discord Backup Codes\r\n* abcd-efgh\r\n* ijkl-mnop",
+    "Резервные коды Discord:\nabcdefgh",
+    "Backup code: abcdefgh",
+    "a1b2c3d4\ne5f6g7h8", "* abcd-efgh\n* ijkl-mnop",
+])
+def test_discord_backup_codes(env: dict[str, str], tmp_path: Path, text: str) -> None:
+    data = text.encode()
+    call(env, "store", "text", data=data)
+    assert not (tmp_path / "cache").exists()
+
+    save(env, excludeSensitive=False)
+    call(env, "store", "text", data=data)
+    index = tmp_path / "cache/lunar/clipboard-index.json"
+    records = json.loads(index.read_text())
+    item = records["items"]["1"]
+    assert item["sensitive"]
+    # Simulate the old detector's verdict, including cliphist's flattened previews.
+    item["sensitive"] = False
+    index.write_text(json.dumps(records))
+    view = call(env, "list")
+    row, = view["entries"]
+    assert row["sensitive"] and row["masked"] and row["preview"] == ""
+    assert call(env, "reveal", row["id"], view["token"])["preview"] == text
+
+
+def test_ordinary_text_near_backup_code_formats(env: dict[str, str]) -> None:
+    samples = ["ordinary", "ordinary sentence", "test case", "release-2026", "abc123456",
+               "https://example.org/ab12-cd34", "12345678-abcd-1234-abcd-123456789abc"]
+    for text in samples:
+        call(env, "store", "text", data=text.encode())
+    assert [row["preview"] for row in call(env, "list")["entries"]] == samples[::-1]
+
+
 def test_legacy_history_pause_resume_and_confirm(env: dict[str, str]) -> None:
     for i in range(120):
         clip(env, "store", data=f"entry {i}".encode())
