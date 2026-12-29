@@ -58,6 +58,7 @@ BarPopup {
         anchors.margins: 16
         active: popup.managed
         source: "ClipboardHistory.qml"
+        onLoaded: popup.editor = (item as ClipboardHistory).searchField
         onStatusChanged: if (status === Loader.Error) popup.error = "Could not load clipboard history"
         Connections {
             target: viewer.item

@@ -150,6 +150,57 @@ def test_compact_choices_and_long_profile(desktop: Desktop) -> None:
         editor.expect(open=False, index=1, page=1, dirty=True)
 
 
+def test_popup_focus_fullscreen_and_screenshots(desktop: Desktop) -> None:
+    # Keep the actual IPC handlers and bindings, without starting desktop services.
+    bar = desktop.app / "bar/Bar.qml"
+    enum = next(line for line in bar.read_text().splitlines() if "enum Popup" in line)
+    bar.write_text(f"import QtQuick\nQtObject {{\n{enum}\n}}\n")
+    shell = desktop.app / "shell.qml"
+    source = shell.read_text().split("id: shell", 1)[1]
+    source = source[:source.index("    ClockService")] + source[source.index("    function togglePopup"):]
+    source = source[:source.index("    Variants")].replace("Hyprland", "compositor")
+    probe = (ROOT / "tests/qml/popups.qml").read_text()
+    shell.write_text(probe.replace("id: shell", "id: shell" + source))
+    with desktop.run("shell") as panel:
+        def ipc(action: str) -> None:
+            subprocess.run([*panel.command, "ipc", "call", "lunar", action], env=desktop.env,
+                           timeout=3, check=True)
+
+        ipc("toggleControlCenter")
+        panel.expect(open=True, visible=True, keyboard=False)
+        panel.call("clickField")
+        panel.expect(keyboard=True)
+        ipc("hold")
+        panel.expect(held=True, visible=True, keyboard=False, inLayer=True)
+        ipc("release")
+        panel.expect(held=False, visible=True, keyboard=True)
+        panel.call("clickCard")
+        panel.expect(keyboard=False)
+        panel.call("fullscreen", "true")
+        panel.expect(blocked=True, open=False, visible=False)
+        for action in ("toggleControlCenter", "toggleMonitor", "toggleClipboard"):
+            ipc(action)
+            panel.expect(open=False)
+        panel.call("focus", "false")
+        panel.expect(blocked=True)
+        panel.call("monitor", "2")
+        panel.expect(blocked=False, open=False)
+        ipc("toggleMonitor")
+        ipc("hold")
+        panel.call("monitor", "1")
+        panel.expect(first=False, visible=True, blocked=False)
+        ipc("release")
+        panel.expect(first=True, open=False, blocked=True)
+        panel.call("mode", "1")
+        panel.expect(blocked=False, open=False)
+        ipc("toggleClipboard")
+        panel.expect(open=True)
+        panel.call("mode", "2")
+        panel.expect(blocked=True, open=False)
+        panel.call("mode", "0")
+        panel.expect(blocked=False, open=False)
+
+
 @pytest.mark.parametrize("zone", ["America/Los_Angeles", "Pacific/Auckland"])
 def test_calendar_month_and_event(desktop: Desktop, zone: str) -> None:
     desktop.env["TZ"] = zone

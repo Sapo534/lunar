@@ -23,6 +23,16 @@ Rectangle {
 
     TextInput {
         id: input
+        onFocusChanged: {
+            if (!focus) return
+            for (let item = f.parent; item; item = item.parent) {
+                const popup = item as BarPopup
+                if (popup) {
+                    popup.editor = input
+                    break
+                }
+            }
+        }
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 8

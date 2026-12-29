@@ -8,7 +8,10 @@ ShellRoot {
     ClockService { id: service }
     FloatingWindow {
         id: bar
+        readonly property alias menuLayer: bar
         visible: false
+        property bool hold: true
+        property bool blockPopups: false
         function popupX(center, width) { return 0 }
         function popupY(height) { return 0 }
     }
@@ -17,7 +20,6 @@ ShellRoot {
         svc: service
         centerX: 0
         barWindow: bar
-        hold: true
     }
     IpcHandler {
         target: "probe"

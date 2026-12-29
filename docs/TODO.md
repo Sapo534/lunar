@@ -73,6 +73,8 @@ See [architecture and acceptance checks](lunar-settings.md) and
 
 - [x] Configure panel placement and reorder widgets by dragging them.
 - [x] Customize workspace indicators, window behavior and notification styling.
+- [x] Keep panel menus out of fullscreen applications, limit keyboard focus to
+      text entry and preserve menus during [screenshots](lunar-settings.md#shell-controls).
 
 ## v0.5.1 — Hyprland
 

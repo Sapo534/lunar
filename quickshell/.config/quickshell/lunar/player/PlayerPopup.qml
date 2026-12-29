@@ -1,19 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Hyprland
 import "../components"
 import "../services"
 
-PopupWindow {
+BarPopup {
     id: pp
 
-    required property var barWindow
-    required property real centerX
     property var player: null
-    property bool open: false
-    property bool hold: false   // true на время скриншота
-    signal requestClose()
 
     property string iconName: ""
     property string iconUrl: ""
@@ -47,20 +40,8 @@ PopupWindow {
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
     }
 
-    anchor.window: barWindow
-    anchor.rect.x: barWindow.popupX(centerX, width)
-    anchor.rect.y: barWindow.popupY(height)
-
     implicitWidth: 440
     implicitHeight: col.implicitHeight + 36
-    visible: open || card.opacity > 0.01
-    color: "transparent"
-
-    HyprlandFocusGrab {
-        windows: [pp, pp.barWindow]
-        active: pp.open && !pp.hold
-        onCleared: pp.requestClose()
-    }
 
     // MPRIS не шлёт position сам — дёргаем, пока играет
     Timer {
@@ -70,19 +51,8 @@ PopupWindow {
         onTriggered: pp.player.positionChanged()
     }
 
-    Rectangle {
-        id: card
+    Item {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: 11
-        color: Theme.background
-        border.width: 1
-        border.color: Theme.border
-
-        opacity: pp.open ? 1 : 0
-        scale: pp.open ? 1 : 0.97
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         ColumnLayout {
             id: col
@@ -284,6 +254,7 @@ PopupWindow {
 
                         TextInput {
                             id: volInput
+                            onFocusChanged: if (focus) pp.editor = volInput
                             anchors.fill: parent
                             anchors.leftMargin: 6
                             anchors.rightMargin: 16

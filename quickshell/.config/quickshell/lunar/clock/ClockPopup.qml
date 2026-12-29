@@ -3,22 +3,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Hyprland
 import "../components"
 import "../services"
 
-PopupWindow {
+BarPopup {
     id: cp
 
-    required property var barWindow
-    required property real centerX
+    preferredWidth: 400
+    preferredHeight: 580
     required property var svc
-    property bool open: false
-    property bool hold: false      // true на время скриншота: отпускаем grab, чтобы не закрыться
     property int tab: 0
     onTabChanged: calendar.contentY = 0
-    signal requestClose()
 
     // ── календарь ──
     function fmtDate(d) { return Qt.formatDate(d, "yyyy-MM-dd") }
@@ -49,34 +44,8 @@ PopupWindow {
         clockPage.contentY = 0
     }
 
-    anchor.window: barWindow
-    anchor.rect.x: barWindow.popupX(centerX, width)
-    anchor.rect.y: barWindow.popupY(height)
-
-    implicitWidth: barWindow.screen ? Math.min(400, barWindow.screen.width - 24) : 400
-    implicitHeight: barWindow.screen ? Math.min(580, barWindow.screen.height - barWindow.height - 24) : 580
-    visible: open || card.opacity > 0.01
-    color: "transparent"
-
-    HyprlandFocusGrab {
-        windows: [cp, cp.barWindow]
-        active: cp.open && !cp.hold
-        onCleared: cp.requestClose()
-    }
-
-    Rectangle {
-        id: card
+    Item {
         anchors.fill: parent
-        anchors.margins: 1
-        radius: 11
-        color: Theme.background
-        border.width: 1
-        border.color: Theme.border
-
-        opacity: cp.open ? 1 : 0
-        scale: cp.open ? 1 : 0.97
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         ColumnLayout {
             anchors.fill: parent

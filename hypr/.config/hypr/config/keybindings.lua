@@ -23,7 +23,12 @@ hl.bind(mainMod .. " + period", hl.dsp.exec_cmd("hypremoji"))
 hl.bind(
 	mainMod .. " + I",
 	hl.dsp.exec_cmd(
-		[[sh -c 'qs -c lunar ipc call lunar hold; g="$(slurp -d)"; qs -c lunar ipc call lunar release; [ -n "$g" ] && grim -g "$g" - | satty -f - --copy-command wl-copy --output-filename ~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png --save-after-copy --early-exit']]
+		[[sh -c '
+			release() { qs -c lunar ipc call lunar release >&2; }
+			qs -c lunar ipc call lunar hold
+			g="$(slurp -d)" && [ -n "$g" ] || { release; exit 1; }
+			{ grim -g "$g" -; release; } | satty -f - --copy-command wl-copy --output-filename ~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png --save-after-copy --early-exit
+		']]
 	)
 )
 

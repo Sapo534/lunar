@@ -21,6 +21,8 @@ PanelWindow {
 
     property int popup: Bar.Closed
     property bool hold: false
+    property bool blockPopups: false
+    readonly property alias menuLayer: popupLayer
     required property var svc
     signal toggleRequested(int which)
     signal closeRequested(int which)
@@ -32,12 +34,9 @@ PanelWindow {
     }
 
     function popupY(popupHeight: real): int {
-        return barRow.atBottom ? -popupHeight - 8 : height + 8
+        return barRow.atBottom ? menuLayer.height - popupHeight - 8 : 8
     }
 
-    // Без этого попапы бара не получают клавиатурный фокус и поля ввода молчат
-    WlrLayershell.keyboardFocus: popup !== Bar.Closed
-        ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     implicitHeight: 44
     color: Theme.background
 
@@ -82,6 +81,36 @@ PanelWindow {
 
     readonly property var source: sourceOf(player)
 
+    // Hyprland draws native layer popups above even the screenshot overlay.
+    // Draw the menus directly on Top so slurp covers the whole selection.
+    PanelWindow {
+        id: popupLayer
+        readonly property list<BarPopup> menus: [cc, clipboard, volume, monitor, playerMenu, clockMenu]
+        readonly property BarPopup current: menus.find(menu => menu.open) ?? null
+        screen: bar.screen
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Normal
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: current?.keyboardActive ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        color: "transparent"
+        visible: !bar.blockPopups && menus.some(menu => menu.showing)
+        mask: Region {
+            width: popupLayer.current && !bar.hold ? popupLayer.width : 0
+            height: popupLayer.height
+        }
+
+        MouseArea {
+            id: outside
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: mouse => {
+                const menu = popupLayer.current
+                if (menu && !menu.contains(menu.mapFromItem(outside, mouse.x, mouse.y)))
+                    menu.requestClose()
+            }
+        }
+    }
+
     ControlCenter {
         id: cc
         barWindow: bar
@@ -91,6 +120,7 @@ PanelWindow {
     }
 
     ClipboardPopup {
+        id: clipboard
         barWindow: bar
         centerX: barRow.centerOf(clipboardButton)
         open: bar.popup === Bar.Clipboard
@@ -114,6 +144,7 @@ PanelWindow {
     }
 
     PlayerPopup {
+        id: playerMenu
         barWindow: bar
         centerX: barRow.centerOf(playerButton)
         player: bar.player
@@ -122,14 +153,13 @@ PanelWindow {
         iconName: bar.source.icon
         iconUrl: bar.source.url
         sourceName: bar.source.name
-        hold: bar.hold
     }
 
     ClockPopup {
+        id: clockMenu
         barWindow: bar
         centerX: barRow.centerOf(clockButton)
         svc: bar.svc
-        hold: bar.hold
         open: bar.popup === Bar.Clock
         onRequestClose: bar.closeRequested(Bar.Clock)
     }
