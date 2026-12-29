@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from types import ModuleType
 from urllib.request import Request
@@ -570,6 +571,106 @@ def test_apply_transaction(core: ModuleType, monkeypatch: pytest.MonkeyPatch, fa
             assert core.CONFIG.read_bytes() == b'{"previous":true}'
         else:
             assert not core.CONFIG.exists()
+
+
+def test_missing_tun_does_not_interrupt_service(core: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    node = core.add_link(LINK)
+    template = json.loads(core.TEMPLATE.read_bytes())
+    template["inbounds"] = []
+    core.TEMPLATE.write_text(json.dumps(template))
+    previous = b'{"previous":true}'
+    core.CONFIG.write_bytes(previous)
+    monkeypatch.setattr(core, "validate_config", lambda *args: None)
+    monkeypatch.setattr(core, "_service_active", lambda: True)
+    monkeypatch.setattr(core, "_systemctl", lambda *args: pytest.fail("Unexpected service change"))
+    with pytest.raises(RuntimeError, match="named TUN"):
+        core.apply_node(node["profile"], node["node"], restart=True)
+    assert core.CONFIG.read_bytes() == previous
+
+
+def test_kill_switch_during_switch(core: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not queue activation behind a switch or block emergency recovery."""
+    core.write_config(core._runtime_config(core.node_from_uri(LINK)))
+    calls = []
+
+    def helper(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        calls.append(args[-1])
+        return subprocess.CompletedProcess(args, 0, stdout=b"on" if args[-1] == "status" else b"off")
+
+    monkeypatch.setattr(subprocess, "run", helper)
+    with core.locked():
+        with pytest.raises(RuntimeError, match="in progress"):
+            core.network_lock("on")
+        monkeypatch.setattr(core, "locked", lambda **kwargs: pytest.fail("Unexpected profile lock"))
+        assert core.network_lock("status") == "on"
+        assert core.network_lock("off") == "off"
+    assert calls == ["status", "off"]
+
+
+def test_stop_during_failed_switch(core: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second client's stop must take effect after rollback restarts Xray."""
+    trial = core._runtime_config(core.node_from_uri(LINK))
+    previous = b'{"previous":true}'
+    core.CONFIG.write_bytes(previous)
+    calls = []
+    started = threading.Event()
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        assert args[1] == "is-active"
+        return subprocess.CompletedProcess(args, 0, stdout="inactive")
+
+    def other_client() -> None:
+        started.set()
+        core.service_action("stop")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(core, "validate_config", lambda *args: None)
+    monkeypatch.setattr(core, "_service_active", lambda: True)
+    monkeypatch.setattr(core, "_check_tunnel", lambda config: None)
+    monkeypatch.setattr(core, "_systemctl", lambda action, unit: calls.append(action))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with pytest.raises(core.TunnelOperationError, match="restored"):
+            with core.locked(), core.applied_config(trial, True):
+                future = pool.submit(other_client)
+                assert started.wait(timeout=2)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=0.1)
+                raise RuntimeError("save failed")
+        future.result(timeout=2)
+    assert core.CONFIG.read_bytes() == previous
+    assert calls == ["restart", "restart", "stop"]
+
+
+@pytest.mark.parametrize("failure", ["disk", "still_active"])
+def test_failed_rollback_when_disconnected(
+    core: ModuleType, monkeypatch: pytest.MonkeyPatch, failure: str,
+) -> None:
+    node = core.add_link(LINK)
+    before = core.SERVERS.read_bytes()
+    core.CONFIG.write_bytes(b'{"previous":true}')
+    calls = []
+
+    def probe(config: dict) -> None:
+        def full_disk(*args: object) -> None:
+            raise OSError("no space")
+
+        if failure == "disk":
+            monkeypatch.setattr(core, "_atomic_write", full_disk)
+        else:
+            monkeypatch.setattr(core, "_service_active", lambda: True)
+        raise core.TunnelOperationError("probe failed", "failed")
+
+    monkeypatch.setattr(core, "validate_config", lambda *args: None)
+    monkeypatch.setattr(core, "_service_active", lambda: False)
+    monkeypatch.setattr(core, "_systemctl", lambda action, unit: calls.append(action))
+    monkeypatch.setattr(core, "_check_tunnel", probe)
+    with pytest.raises(core.TunnelOperationError, match="rollback failed") as error:
+        core.apply_node(node["profile"], node["node"], restart=True)
+    assert error.value.check == "failed"
+    assert core.SERVERS.read_bytes() == before
+    assert calls == ["restart", "stop"]
+    if failure == "still_active":
+        assert core.CONFIG.read_bytes() == b'{"previous":true}'
 
 
 def test_firewall_in_private_network_namespace() -> None:

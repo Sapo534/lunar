@@ -139,6 +139,9 @@ verification and remaining manual checks.
 
 ### VPN follow-up
 
+- [x] Serialize service commands with server switches, reject kill switch
+      activation during a switch and keep emergency unlock available. Test
+      missing TUN settings, concurrent disconnects and failed rollback.
 - [ ] Verify the 0.5.3 layout, graph, check cancellation, error details and
       diagnostics with a real provider in a disposable desktop session.
 - [x] Publish [v0.5.3](https://github.com/Sapo534/lunar/releases/tag/v0.5.3).

@@ -233,13 +233,21 @@ local template and reapply. This enables info logging and can record visited
 domains in the system journal. IP bypass is IPv4-only. Sites can share an IP.
 Reloading bypass rules discards learned addresses until fresh DNS answers arrive.
 
-Apply validates the configuration, restarts Xray and checks HTTPS at
+Apply checks for a named TUN and validates the configuration before restarting
+Xray. It then checks HTTPS at
 `https://1.1.1.1/` using curl bound to the named TUN device. An unreachable
-probe can reject a working server. On failure Lunar restores the previous
-file and requests the previous service state. It holds the old file in memory;
+probe can reject a working server. Lunar service commands wait for the profile
+writer lock, so a disconnect requested during a switch takes effect after the
+switch or its rollback finishes. This can also mean waiting for a keyring prompt.
+
+On failure Lunar tries to restore the previous file and service state.
+If Xray was stopped before the switch, Lunar requests a stop even if restoring
+the file fails and checks that Xray is no longer active. If rollback fails,
+check `xray.service` locally and reapply a known working server before relying
+on the tunnel. A failed file restore can leave the trial configuration on disk.
+Lunar holds the old file in memory;
 power loss or killing the writer during a switch can leave the file and
-selection out of sync. If rollback fails, check `xray.service` locally and
-reapply a known working server. **Service running** only reports systemd state.
+selection out of sync. **Service running** only reports systemd state.
 The check and speed buttons contact Cloudflare using temporary proxy processes.
 
 ## Kill switch
@@ -249,6 +257,11 @@ The check and speed buttons contact Cloudflare using temporary proxy processes.
 switch** and confirm. To unlock quickly in Control Center choose **Disable**
 and **Confirm** within eight seconds. `xray-servers lock on`, `lock status` and `lock off` provide
 the same actions without a confirmation step.
+
+If another operation holds the profile lock, enabling the kill switch fails
+immediately. Wait for the operation to finish, check the selected server and
+try again. Status and emergency unlock remain available without that lock.
+These changes require no system helper update, service restart or migration.
 
 The dedicated `inet lunar_vpn_lock` nftables output chain drops direct
 host IPv4 and IPv6, including normal bypass apps and existing remote sessions.

@@ -23,7 +23,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -56,12 +56,15 @@ TRAFFIC_FILE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") /
 
 
 @contextmanager
-def locked(path: Path = LOCK_FILE) -> Iterator[None]:
+def locked(path: Path = LOCK_FILE, *, wait: bool = True) -> Iterator[None]:
     """Serialize writers without blocking traffic sampling on profile operations."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+") as handle:
         os.fchmod(handle.fileno(), 0o600)
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("VPN operation in progress. Retry when it finishes.") from None
         try:
             yield
         finally:
@@ -948,17 +951,20 @@ def _systemctl(verb: str, unit: str) -> None:
 
 
 def service_action(action: str) -> dict:
+    """Wait for any pending switch and rollback before acting on the service."""
     if action not in ("start", "stop", "restart"):
         raise ValueError(f"Unsupported service action: {action}")
-    if action != "stop" and not CONFIG.is_file():
-        raise RuntimeError("Apply a server before starting Xray")
-    _systemctl(action, "xray.service")
-    status = subprocess.run(
-        ["/usr/bin/systemctl", "is-active", "xray.service"],
-        capture_output=True,
-        text=True,
-    )
-    return {"action": action, "state": status.stdout.strip() or "unknown"}
+    with locked():
+        if action != "stop" and not CONFIG.is_file():
+            raise RuntimeError("Apply a server before starting Xray")
+        _systemctl(action, "xray.service")
+        status = subprocess.run(
+            ["/usr/bin/systemctl", "is-active", "xray.service"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return {"action": action, "state": status.stdout.strip() or "unknown"}
 
 
 def _lock_compatible(config: dict) -> bool:
@@ -980,9 +986,12 @@ def network_lock(action: str) -> str:
     """Operate the optional host-wide firewall independently of xray.service."""
     if action not in ("status", "on", "off"):
         raise ValueError("Invalid kill switch action")
-    if action == "on" and (not CONFIG.is_file() or not _lock_compatible(json.loads(CONFIG.read_bytes()))):
-        raise RuntimeError("Apply an IPv4 server on a port other than 53 or 853 with the default TUN first")
-    result = subprocess.run(["sudo", "-n", LOCK_HELPER, action], capture_output=True, timeout=10)
+    # Never queue activation behind a switch: a later emergency unlock
+    # must not be undone by a pending request to enable the firewall.
+    with locked(wait=False) if action == "on" else nullcontext():
+        if action == "on" and (not CONFIG.is_file() or not _lock_compatible(json.loads(CONFIG.read_bytes()))):
+            raise RuntimeError("Apply an IPv4 server on a port other than 53 or 853 with the default TUN first")
+        result = subprocess.run(["sudo", "-n", LOCK_HELPER, action], capture_output=True, timeout=10)
     state = result.stdout.strip()
     if result.returncode or state not in (b"on", b"off") or (action != "status" and state != action.encode()):
         raise RuntimeError("Check the kill switch installation and nftables")
@@ -1219,9 +1228,31 @@ def watch_traffic() -> None:
             meter.save(time.monotonic(), date.today(), force=True)
 
 
+def _restore_config(previous: bytes | None, *, restart: bool, was_active: bool) -> None:
+    try:
+        if previous is None:
+            CONFIG.unlink(missing_ok=True)
+        else:
+            _atomic_write(CONFIG, previous)
+    finally:
+        # A failed file restore must not leave a trial running if we started it.
+        if restart and not was_active:
+            _systemctl("stop", "xray.service")
+            if _service_active():
+                raise RuntimeError("Xray is still running after stop")
+    if was_active:
+        _restart_service()
+        time.sleep(0.3)
+        if not _service_active():
+            _systemctl("stop", "xray.service")
+            raise RuntimeError("Service stopped: the previous configuration also failed")
+
+
 @contextmanager
 def applied_config(config: dict, restart: bool, xray_bin: str = "xray") -> Iterator[None]:
     """Keep the previous configuration in memory until the caller commits its selection."""
+    if restart and not _tun_name(config):
+        raise RuntimeError("The Xray template needs a named TUN interface")
     validate_config(config, xray_bin)
     if not _lock_compatible(config) and Path(LOCK_HELPER).is_file() and network_lock("status") == "on":
         raise RuntimeError("The server is incompatible with the active kill switch")
@@ -1241,18 +1272,7 @@ def applied_config(config: dict, restart: bool, xray_bin: str = "xray") -> Itera
         if isinstance(exc, TunnelOperationError):
             check = exc.check
         try:
-            if previous is None:
-                CONFIG.unlink(missing_ok=True)
-            else:
-                _atomic_write(CONFIG, previous)
-            if was_active:
-                _restart_service()
-                time.sleep(0.3)
-                if not _service_active():
-                    _systemctl("stop", "xray.service")
-                    raise RuntimeError("Service stopped: the previous configuration also failed")
-            elif restart:
-                _systemctl("stop", "xray.service")
+            _restore_config(previous, restart=restart, was_active=was_active)
         except Exception:
             raise TunnelOperationError("Xray rollback failed. Check the configuration and service.", check) from None
         raise TunnelOperationError(f"Previous Xray configuration restored. {exc}", check) from None
