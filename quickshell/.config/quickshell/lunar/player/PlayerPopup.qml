@@ -259,6 +259,7 @@ BarPopup {
 
                         TextInput {
                             id: volInput
+                            onFocusChanged: if (focus) pp.editor = volInput
                             anchors.fill: parent
                             anchors.leftMargin: 6
                             anchors.rightMargin: 16

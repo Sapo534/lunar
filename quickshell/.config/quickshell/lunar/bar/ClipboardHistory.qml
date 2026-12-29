@@ -12,6 +12,7 @@ import "HistoryLayout.js" as History
 
 ColumnLayout {
     id: view
+    property alias searchField: search
     signal closeRequested()
     spacing: 10
     Keys.onEscapePressed: closeRequested()

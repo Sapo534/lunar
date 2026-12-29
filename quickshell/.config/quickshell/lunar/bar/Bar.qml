@@ -21,6 +21,7 @@ PanelWindow {
 
     property int popup: Bar.Closed
     property bool hold: false
+    property bool blockPopups: false
     required property var svc
     signal toggleRequested(int which)
     signal closeRequested(int which)
@@ -75,6 +76,39 @@ PanelWindow {
 
     readonly property var source: sourceOf(player)
 
+    // Keep the protected layers menu-sized. Only the area outside the
+    // current menu needs to catch presses when there is no keyboard grab.
+    PanelWindow {
+        id: outside
+        readonly property list<BarPopup> menus: [cc, clipboard, volume, monitor, playerMenu, clockMenu]
+        readonly property BarPopup current: menus.find(menu => menu.open) ?? null
+        screen: bar.screen
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Ignore
+        margins.top: bar.anchors.top ? bar.height : 0
+        margins.bottom: bar.anchors.bottom ? bar.height : 0
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        color: "transparent"
+        visible: current !== null && !current.keyboardActive && !bar.hold && !bar.blockPopups
+        mask: Region {
+            width: outside.width
+            height: outside.height
+            Region {
+                intersection: Intersection.Subtract
+                x: outside.current?.margins.left ?? 0
+                y: bar.anchors.top ? 8 : outside.height - height - 8
+                width: outside.current?.implicitWidth ?? 0
+                height: outside.current?.implicitHeight ?? 0
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: outside.current?.requestClose()
+        }
+    }
+
     ControlCenter {
         id: cc
         barWindow: bar
@@ -84,6 +118,7 @@ PanelWindow {
     }
 
     ClipboardPopup {
+        id: clipboard
         barWindow: bar
         centerX: barRow.centerOf(clipboardButton)
         open: bar.popup === Bar.Clipboard
@@ -107,6 +142,7 @@ PanelWindow {
     }
 
     PlayerPopup {
+        id: playerMenu
         barWindow: bar
         centerX: barRow.centerOf(playerButton)
         player: bar.player
@@ -118,6 +154,7 @@ PanelWindow {
     }
 
     ClockPopup {
+        id: clockMenu
         barWindow: bar
         centerX: barRow.centerOf(clockButton)
         svc: bar.svc

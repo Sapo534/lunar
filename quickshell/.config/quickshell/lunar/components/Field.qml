@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import "../services"
 
 Rectangle {
@@ -23,6 +24,10 @@ Rectangle {
 
     TextInput {
         id: input
+        onFocusChanged: {
+            const popup = QsWindow.window as BarPopup
+            if (focus && popup) popup.editor = input
+        }
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 8

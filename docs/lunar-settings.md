@@ -312,6 +312,19 @@ The running shell previews these changes on every screen. Cancel or closing
 the editor restores the saved panel. **Reset panel** stages the shipped
 layout. Without a running shell the editor can still save the arrangement.
 
+Panel menus stay closed over a fullscreen application on the focused display,
+including when invoked by a shortcut. Entering fullscreen closes an open menu.
+Maximized windows still allow menus. Opening a menu leaves keyboard input with
+the application until you select a text field. Clipboard history focuses search
+on opening. Click outside a menu to dismiss it.
+
+**Super+I** keeps the menu on its original display beneath the selection overlay.
+The selection shading and border cover the menu until capture. Cancelling
+the selection also restores input. If the capture command is interrupted,
+the shell releases the hold after 30 seconds. The existing
+[screen sharing rules](#screen-sharing) still apply to protected menus.
+No new dependency, preference or migration is required.
+
 The system monitor keeps its own widget preferences in `~/.config/lunar/monitor.json`.
 GPU readings depend on `nvidia-smi` or AMD driver counters. Calendar events
 and alarms live in `~/.local/share/lunar/planner.json`. Neither file is part

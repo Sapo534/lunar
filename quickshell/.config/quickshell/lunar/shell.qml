@@ -11,6 +11,34 @@ ShellRoot {
     id: shell
     property int popup: Bar.Closed
     property bool hold: false   // true = меню не закрываются при потере фокуса (скриншот)
+    readonly property var focusedMonitor: Hyprland.focusedMonitor
+    property var popupMonitor: null
+    readonly property var targetMonitor: popupMonitor ?? focusedMonitor
+    readonly property bool blockPopups: {
+        const active = Hyprland.activeToplevel
+        if (active && active.monitor === targetMonitor)
+            return isFullscreen(active)
+        // A layer (such as the screenshot selector) can take focus.
+        return targetMonitor?.activeWorkspace?.toplevels.values.some(isFullscreen) ?? false
+    }
+
+    function isFullscreen(window) {
+        // The workspace flag also includes maximized windows (IPC mode 1).
+        return window.wayland?.fullscreen ?? ((window.lastIpcObject?.fullscreen & 2) !== 0)
+    }
+
+    onBlockPopupsChanged: if (blockPopups) popup = Bar.Closed
+    onPopupChanged: if (popup === Bar.Closed) popupMonitor = null
+    onFocusedMonitorChanged: if (!hold) popup = Bar.Closed
+    onHoldChanged: if (!hold && popupMonitor !== focusedMonitor) popup = Bar.Closed
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name === "fullscreen" && !Hyprland.activeToplevel?.wayland)
+                Hyprland.refreshToplevels()
+        }
+    }
 
     // Таймер/будильники/планировщик: один на все мониторы
     ClockService { id: clockSvc }
@@ -37,6 +65,8 @@ ShellRoot {
     Binding { target: SysStats; property: "pageActive"; value: shell.popup === Bar.Monitor }
 
     function togglePopup(which) {
+        if (blockPopups || hold) return
+        popupMonitor = focusedMonitor
         popup = popup === which ? Bar.Closed : which
     }
 
@@ -61,7 +91,8 @@ ShellRoot {
             screen: modelData
             svc: clockSvc
             hold: shell.hold
-            popup: (Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name) === modelData.name
+            blockPopups: shell.blockPopups
+            popup: !blockPopups && (shell.targetMonitor?.name ?? Quickshell.screens[0]?.name) === modelData.name
                 ? shell.popup : Bar.Closed
             onToggleRequested: which => shell.togglePopup(which)
             onCloseRequested: which => {
