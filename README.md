@@ -5,7 +5,7 @@ editor built in **Quickshell**. Rearrange the panel, try a palette, or
 switch between English and Russian. Preview changes on every screen and
 press `Esc` to discard the appearance preview.
 
-This guide covers **unstable**. Lunar Settings still displays **0.6.0**.
+This guide covers **unstable**. Lunar Settings displays **0.6.1 (unstable)**.
 The [0.6.1 milestone](docs/TODO.md#v061--installation-and-documentation)
 tracks development work. As of 2026-12-28, the [published guide](https://sapo534.github.io/lunar/)
 and remote `unstable` checkout predate the Wofi, Discord and screen sharing changes.

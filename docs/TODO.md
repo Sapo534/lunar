@@ -184,7 +184,7 @@ See the [interaction and storage design](lunar-settings.md#clipboard-history-v06
 
 ## v0.6.1 — Installation and documentation
 
-Development milestone on `unstable`. Lunar Settings reports 0.6.0.
+Development milestone on `unstable`. Lunar Settings displays `0.6.1 (unstable)`.
 See the [installation and website guide](installation.md).
 
 - [x] Highlight the selected row in both [Wofi styles](lunar-settings.md#wofi),

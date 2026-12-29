@@ -15,7 +15,7 @@ for planned features.
 
 ## Running unstable
 
-The editor reports 0.6.0. This guide also covers changes in the
+The editor displays `0.6.1 (unstable)`. This guide covers the
 [0.6.1 development milestone](TODO.md#v061--installation-and-documentation),
 including Wofi, screen sharing and Discord backup code detection. See
 [installation](installation.md) for the wizard and Fish defaults.
