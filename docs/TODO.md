@@ -52,15 +52,22 @@ See [architecture and acceptance checks](lunar-settings.md) and
 - [x] Confirm that the monitor's refresh rate follows the frame rate with HDR enabled.
 - [ ] Verify that changing only VRR in Lunar Settings takes effect and rolls
       back on Hyprland 0.57.2 without a manual workaround.
-- [ ] Run two displays at different refresh rates simultaneously. Check scaling,
-      window movement and the 15-second rollback on both screens.
-- [ ] Test monitor power cycling and physical cable removal separately. Check
+- [x] Run the laptop panel and an external HDMI display together. Select
+      1920×1080 at 120 Hz on the external display.
+- [x] Check scaling and move windows between the laptop and external display.
+- [x] Verify that the 15-second rollback restores the external monitor to
+      120 Hz while the laptop panel stays at 60 Hz.
+- [ ] Investigate [washed-out HDMI output](lunar-settings.md#displays) when
+      HDR is enabled in Lunar but the monitor stays in SDR.
+- [x] Test monitor power cycling and physical cable removal separately. Check
       that Settings refreshes and windows remain accessible on the active screen.
-- [ ] Reconnect to the same port and check layout, modes, HDR where supported,
+- [x] Reconnect to the same port and check layout, modes, HDR where supported,
       per-display wallpapers and exactly one panel per screen.
-- [ ] Disconnect one display during a layout trial. Verify that the remaining
-      screen stays usable and the unconfirmed layout is discarded.
-- [ ] Check display and panel recovery after suspend and resume.
+- [x] Unplug the external display during a layout trial and verify that the
+      laptop screen keeps showing the desktop.
+- [x] Unplug HDMI during a 60 Hz trial and verify that reconnecting restores
+      the previously confirmed 120 Hz mode.
+- [x] Check display and panel recovery after suspend and resume.
 
 ## v0.5 — Shell
 

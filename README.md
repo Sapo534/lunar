@@ -47,8 +47,8 @@ The JSON includes unsaved visual edits. On the other machine, choose
 **Display changes have a separate confirmation step.** Choose **Test layout**
 and select **Keep** within 15 seconds. A watchdog attempts to restore the
 previous layout on timeout or editor exit. HDR and VRR were verified together
-on one display. The 180 Hz monitor and 60 Hz laptop were tested separately.
-Simultaneous mixed refresh rates and VRR-only changes still need
+on one display. Rollback, hotplug and resume were verified with a 60 Hz
+laptop panel and a 120 Hz HDMI monitor. HDR over HDMI and VRR-only changes still need
 [hardware verification](docs/TODO.md#hardware-verification).
 
 Desktop integrations start disabled unless a maintainer ships overrides in

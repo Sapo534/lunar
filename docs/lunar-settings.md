@@ -368,9 +368,30 @@ changing only VRR can leave the previous policy active. Check for conflicting
 `hardware.lua` rules and use the monitor's live refresh counter to confirm
 that the refresh rate follows the frame rate.
 
-Resolution changes and rollback were checked on one display. A 180 Hz external
-monitor and a 60 Hz laptop were tested separately. For outstanding mixed-rate,
-hotplug and resume checks, see [hardware verification](TODO.md#hardware-verification).
+Resolution changes and rollback were checked on one display. On the desktop,
+Hyprland reported 2560×1440 at 180 Hz with HDR active over DisplayPort.
+On a separate laptop, the built-in panel ran at 60 Hz alongside an external
+HDMI monitor at 1920×1080 and 120 Hz. Scaling stayed correct when moving
+windows between screens. The HDMI connection did not offer 180 Hz. Enabling
+HDR in Lunar produced washed-out colors while the monitor stayed in SDR.
+The cause is unconfirmed.
+
+Lunar checks Hyprland's color management preset during a layout trial.
+To verify HDR at the display, compare `colorManagementPreset` in
+`hyprctl -j monitors all` with the monitor's own signal information.
+If the picture looks wrong, choose **Revert** or let the trial time out.
+
+The following [hardware checks](TODO.md#hardware-verification) passed on 2026-12-29:
+
+- When the 15-second trial at 60 Hz expired, the external monitor returned
+  to 120 Hz. Both screens remained usable.
+- Powering off the monitor and unplugging the cable each refreshed Settings
+  and left windows accessible. Reconnecting to the same port restored the layout,
+  modes, wallpapers and one panel per display.
+- Unplugging HDMI during a second 60 Hz trial left the laptop screen usable.
+  Reconnecting after the timeout restored the confirmed 120 Hz mode.
+- Both displays resumed from sleep with their layout, refresh rates, wallpapers
+  and one panel per screen intact.
 
 ## Personalization
 
