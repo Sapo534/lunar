@@ -37,7 +37,10 @@ The [panel widget and automatic recovery](lunar-vpn.md#design-for-future-vpn-con
 are proposals for later versions. In 0.6.1, switching servers and checking
 the tunnel require a user action.
 
-**Statistics** shows the current session from the panel's shared TUN sampler.
+**Statistics** separates [provider usage and expiration](lunar-vpn.md#subscription-usage)
+from the [local session](lunar-vpn.md#current-session). Selecting a subscription
+only changes the report. Refreshing it updates its servers and quota together.
+The panel samples TUN counters or a locally configured Xray Stats API.
 The panel keeps sampling when the tab closes. The system monitor and VPN use
 the same animated one-minute chart; only visible charts animate. Optional
 [daily VPN totals](lunar-vpn.md#traffic-statistics) are stored separately from

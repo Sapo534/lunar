@@ -1458,8 +1458,18 @@ elif name == 'xray-servers':
              'port': 443, 'transport': 'tcp', 'security': 'reality', 'kind': 'uri'},
         ]
         nodes[2]['favorite'] = (home / 'pinned').exists()
-        print(json.dumps({'profiles': [{'id': 'sub-test', 'name': 'Test', 'kind': 'subscription',
-                                        'nodes': nodes, 'lastError': None}],
+        profiles = [{'id': 'sub-test', 'name': 'Test', 'kind': 'subscription',
+                     'nodes': nodes, 'lastError': None}]
+        if (home / 'quotas').exists():
+            profiles[0]['userInfo'] = {'used': 173400000000, 'total': 250000000000,
+                                       'remaining': 76600000000, 'upload': 30600000000,
+                                       'download': 142800000000, 'expire': 1956528000,
+                                       'reset': 1893456000}
+            profiles.insert(0, {'id': 'other', 'name': 'Second', 'kind': 'subscription',
+                                'nodes': [], 'lastError': 'Refresh failed',
+                                'userInfo': {'upload': 0, 'download': 123,
+                                             'total': 0, 'expire': 0}})
+        print(json.dumps({'profiles': profiles,
                           'active': {'profile': 'sub-test', 'node': (home / 'current').read_text()
                                      if (home / 'current').exists() else nodes[0]['id']}, 'tun': 'test0',
                           'interface': {'showEndpoints': not (home / 'hide').exists()},
@@ -1520,6 +1530,9 @@ elif name == 'xray-servers':
     elif args[0] == 'rename':
         assert args == ['rename', 'sub-test']
         (home / 'renamed').write_text(sys.stdin.readline().strip())
+    elif args[0] == 'refresh':
+        assert args == ['refresh', 'sub-test']
+        (home / 'quotas').touch()
     elif args[0] == 'refresh-all':
         import runpy
         import xray_core as core
@@ -1795,9 +1808,25 @@ ShellRoot {
         (home / "fail").unlink()
         editor.click("Проверить туннель")
         editor.expect(vpnLastCheck="passed")
+        snapshot.write_text(json.dumps({"time": round(time.time() * 1000), "source": "xray",
+                                        "rx": 128, "tx": 64, "down": [0, 128], "up": [0, 64], "ms": 1000}))
         navigate("statistics")
         editor.expect(vpnSection="statistics", dirty=True)
+        assert editor.call("hasText", "Статистика недоступна") == "true"
+        editor.click("Обновить")
+        editor.expect(vpnNotice="SUBSCRIPTIONS UPDATED", vpnProfiles=2)
+        assert editor.call("hasText", "Всего за сеанс · 192 Б · Xray Stats API") == "true"
+        assert editor.call("hasText", "173,4 ГБ") == "true"
+        assert editor.call("hasText", "76,6 ГБ") == "true"
+        assert editor.call("hasText", "Сброс лимита") == "true"
+        assert editor.call("hasText", "Действует до") == "true"
         editor.call("resize", "360")
+        editor.select("Подписка", 0)
+        assert editor.call("hasText", "Без ограничений") == "true"
+        assert editor.call("hasText", "Бессрочно") == "true"
+        assert editor.call("hasText", "—") == "true"
+        assert editor.call("hasText", "Сброс лимита") == "false"
+        assert editor.call("hasText", "Не удалось обновить подписку. Показаны сохранённые данные.") == "true"
         editor.click("Хранить статистику по дням за 30 дней")
         editor.expect(vpnSaving=True)
         stats = home / "state/lunar-vpn/traffic.json"

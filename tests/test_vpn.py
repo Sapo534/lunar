@@ -12,8 +12,11 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from email.message import Message
+from io import BytesIO
 from types import ModuleType
 from urllib.request import Request
+from urllib.response import addinfourl
 
 import pytest
 
@@ -97,14 +100,137 @@ def test_subscription_origin_and_privacy(core: ModuleType, monkeypatch: pytest.M
         with pytest.raises((ValueError, RuntimeError)):
             handler.redirect_request(request, None, 302, "", {}, target)
 
-    def download(value: str) -> list[dict]:
+    def download(value: str) -> tuple[list[dict], dict | None]:
         assert value == url
-        return [core.node_from_uri(LINK)]
+        return [core.node_from_uri(LINK)], None
 
     monkeypatch.setattr(core, "_download", download)
     core.add_subscription(url)
-    public = json.dumps(core.public_state())
+    state = core.public_state()
+    assert state["profiles"][0]["userInfo"] is None
+    public = json.dumps(state)
     assert "token=" not in public and "vless://" not in public and identity not in public
+
+
+def test_subscription_userinfo_parsing(core: ModuleType) -> None:
+    parse = core._parse_user_info
+    assert parse(None) is None
+    assert parse("") is None
+    assert parse("upload=oops; download=1.5; total=-1; expire=tomorrow") is None
+    assert parse(
+        "Upload=100; DOWNLOAD=200; Total=1000; Expire=1893456000; "
+        "Reset=1893459600; other=ignored"
+    ) == {
+        "upload": 100,
+        "download": 200,
+        "total": 1000,
+        "expire": 1893456000,
+        "reset": 1893459600,
+    }
+    assert parse("upload=1; upload=2; download=3; total=0; expire=0") == {
+        "download": 3,
+        "total": 0,
+        "expire": 0,
+    }
+    assert parse("upload=1; reset=30") == {"upload": 1}
+    assert parse("upload=1; reset=0") == {"upload": 1}
+    assert parse("upload=1; expire=30") == {"upload": 1}
+    assert parse("upload=99999999999999999999; download=5") == {"download": 5}
+
+
+def test_fetch_subscription_reads_userinfo_from_same_response(
+    core: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://test.invalid/list"
+    headers = Message()
+    headers["subscription-userinfo"] = "Upload=10; download=20; total=100; expire=1893456000"
+    headers["Subscription-Userinfo"] = "reset=1893459600"
+    calls = []
+
+    class Opener:
+        def open(self, request: Request, timeout: int) -> addinfourl:
+            calls.append(request.full_url)
+            return addinfourl(BytesIO(LINK.encode()), headers, url, 200)
+
+    monkeypatch.setattr(core, "build_opener", lambda handler: Opener())
+    nodes, info = core._download(url)
+    assert calls == [url]
+    assert core.fetch_subscription(url) == LINK.encode()
+    assert [node["id"] for node in nodes] == [core.node_from_uri(LINK)["id"]]
+    assert info == {
+        "upload": 10,
+        "download": 20,
+        "total": 100,
+        "expire": 1893456000,
+        "reset": 1893459600,
+    }
+
+
+def test_subscription_userinfo_public_state_whitelist(core: ModuleType) -> None:
+    def public(value: object) -> dict | None:
+        return core._public_user_info({"kind": "subscription", "userInfo": value})
+
+    counters = {"upload": 5, "download": 7, "total": 10}
+    assert public({**counters, "used": 999, "remaining": 999, "extra": "ignored"}) == {
+        **counters, "used": 12, "remaining": 0,
+    }
+    assert public({"upload": 0, "download": 0}) == {"upload": 0, "download": 0, "used": 0}
+    assert public({"upload": 5, "total": 100}) == {"upload": 5, "total": 100}
+    assert public({"download": 7, "total": 100}) == {"download": 7, "total": 100}
+    assert public({"upload": True, "download": -1, "total": "x"}) is None
+    assert public("garbage") is None
+
+
+def test_subscription_userinfo_refresh_lifecycle(
+    core: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    nodes = core.nodes_from_links([LINK])
+    url = "https://test.invalid/list"
+    responses: list[tuple[list[dict], dict | None] | Exception] = [
+        (nodes, {"upload": 10, "download": 20, "total": 100, "expire": 0}),
+    ]
+
+    def download(value: str) -> tuple[list[dict], dict | None]:
+        assert value == url
+        item = responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(core, "_download", download)
+    profile_id = core.add_subscription(url)["profile"]
+    assert core.public_state()["profiles"][0]["userInfo"] == {
+        "upload": 10, "download": 20, "total": 100, "expire": 0, "used": 30, "remaining": 70,
+    }
+
+    responses.append(
+        (nodes, {"upload": 30, "download": 40, "total": 0, "expire": 1893456000})
+    )
+    core.add_subscription(url)
+    before = core.public_state()["profiles"][0]
+    assert before["userInfo"] == {
+        "upload": 30, "download": 40, "total": 0, "expire": 1893456000, "used": 70,
+    }
+    responses.append(RuntimeError("Subscription request failed."))
+    with pytest.raises(RuntimeError, match="Subscription request failed"):
+        core.refresh_profile(profile_id)
+    failed = core.public_state()["profiles"][0]
+    assert failed["userInfo"] == before["userInfo"]
+    assert failed["updated"] == before["updated"]
+    assert failed["lastError"] == "Refresh failed"
+
+    responses.append((nodes, None))
+    core.refresh_profile(profile_id)
+    cleared = core.public_state()["profiles"][0]
+    assert cleared["userInfo"] is None
+    assert cleared["lastError"] is None
+
+    responses.append((nodes, {"upload": 1, "download": 2}))
+    core.add_subscription(url)
+    assert core.public_state()["profiles"][0]["userInfo"]["used"] == 3
+    responses.append((nodes, None))
+    core.add_subscription(url)
+    assert core.public_state()["profiles"][0]["userInfo"] is None
 
 
 def test_kill_switch_checks_config_but_always_allows_recovery(
@@ -169,7 +295,7 @@ def test_same_name_nodes_keep_distinct_identities(core: ModuleType) -> None:
 def test_vpn_interface_and_favorites(core: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     first = core.add_link(LINK)
     nodes = core.nodes_from_links([LINK, LINK.replace("192.0.2.1", "192.0.2.2")])
-    monkeypatch.setattr(core, "_download", lambda url: nodes)
+    monkeypatch.setattr(core, "_download", lambda url: (nodes, None))
     sub = core.add_subscription("https://test.invalid/list")
     core.set_favorite(sub["profile"], first["node"], True)
     core.refresh_profile(sub["profile"])
@@ -191,7 +317,9 @@ def test_vpn_interface_and_favorites(core: ModuleType, monkeypatch: pytest.Monke
 
 def test_subscription_label_and_selected_profile(core: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     manual = core.add_link(LINK)
-    monkeypatch.setattr(core, "_download", lambda url: core.nodes_from_links([LINK]))
+    monkeypatch.setattr(
+        core, "_download", lambda url: (core.nodes_from_links([LINK]), None)
+    )
     profile = core.add_subscription("https://test.invalid/list", "Original")["profile"]
     monkeypatch.setattr(core, "validate_config", lambda *args: None)
     core.apply_node(profile, manual["node"])
@@ -288,6 +416,49 @@ def test_traffic_counters(core: ModuleType, tmp_path: Path, monkeypatch: pytest.
     assert meter.session["rx"] == meter.session["tx"] == 0
     meter.sample(None, 131, today)
     assert not meter.session and meter.previous is None
+
+
+def test_traffic_stats_api(core: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = {"inbounds": [{"protocol": "tun", "tag": "test-in", "settings": {"name": "test0"}}],
+              "api": {"services": ["StatsService"]}}
+    for address in ("0.0.0.0:8000", "test.invalid:1000", "127.0.0.1:65536", "127.0.0.1:0"):
+        config["api"]["listen"] = address
+        assert core._stats_target(config) is None
+    config["api"]["listen"] = "127.0.0.1:10085"
+    core.write_config(config)
+    core.NET_DIR = tmp_path / "net"
+    tun = core.NET_DIR / "test0"
+    (tun / "statistics").mkdir(parents=True)
+    (tun / "tun_flags").touch()
+    (tun / "ifindex").write_text("6")
+    (tun / "statistics/rx_bytes").write_text("999999")
+    (tun / "statistics/tx_bytes").write_text("555555")
+    monkeypatch.setattr(core, "_service_active", lambda: True)
+    prefix = "inbound>>>test-in>>>traffic>>>"
+    up = {"name": prefix + "uplink"}
+    down = {"name": prefix + "downlink", "value": "512"}
+    replies = iter([[up, down], [dict(down, value=768), dict(up, value="64")], [up]])
+
+    def query(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        assert args == ["xray", "api", "statsquery", "--server=127.0.0.1:10085",
+                        "-timeout", "1", "-pattern", prefix]
+        assert kwargs["timeout"] and kwargs["check"]
+        return subprocess.CompletedProcess(args, 0, json.dumps({"stat": next(replies)}))
+
+    monkeypatch.setattr(subprocess, "run", query)
+    meter = core._Traffic()
+    today = date.today()
+    meter.sample(meter.counters(), 0, today)
+    meter.sample(meter.counters(), 1, today)
+    assert meter.session["source"] == "xray"
+    assert (meter.session["rx"], meter.session["tx"]) == (256, 64)
+    # A missing direction must not turn a TUN baseline into a traffic spike.
+    meter.sample(meter.counters(), 2, today)
+    assert meter.session["source"] == "tun"
+    assert meter.session["rx"] == meter.session["tx"] == 0
+    (tun / "statistics/rx_bytes").write_text("1000000")
+    meter.sample(meter.counters(), 3, today)
+    assert meter.session["rx"] == 1
 
 
 def test_traffic_history(core: ModuleType) -> None:
@@ -510,8 +681,14 @@ def test_profile_encryption_and_locked_keyring(core: ModuleType, monkeypatch: py
     core.set_favorite("manual", first["id"], True)
     core.set_interface_option("groupServers", False)
     core.add_link(LINK.replace("192.0.2.1", "192.0.2.2"))
+    nodes = core.nodes_from_links([LINK])
+    monkeypatch.setattr(core, "_download", lambda url: (nodes, {"upload": 10, "download": 20}))
+    profile_id = core.add_subscription("https://test.invalid/list")["profile"]
+    core.refresh_profile(profile_id)
+    assert core.public_state()["profiles"][1]["userInfo"]["used"] == 30
     assert core.public_state()["protected"]
     encrypted = core.SERVERS.read_bytes()
+    assert b"userInfo" not in encrypted and b"upload" not in encrypted
     assert b"vless" not in encrypted and b"192.0.2." not in encrypted
     assert core.SERVERS.stat().st_mode & 0o777 == 0o600
     key_id, key = stored.popitem()

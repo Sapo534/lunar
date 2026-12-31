@@ -75,8 +75,9 @@ the editor's appearance draft. The sections are:
   an entry does not change already running processes. Rules are blocked
   while the kill switch is active.
 - `security`: confirm changes to encryption and the kill switch separately.
-- `statistics`: see the last minute of traffic, elapsed observation time,
-  totals, current, average and peak download and upload rates. Optionally
+- `statistics`: view or refresh a subscription's usage, limit and dates.
+  The local session shows the last minute of traffic, elapsed observation time,
+  combined and directional totals, current, average and peak rates. Optionally
   save [daily totals](#traffic-statistics) and compare today, the last seven
   days or the last 30 days.
 - `diagnostics`: view the service state, installed Xray version, configured TUN
@@ -104,16 +105,57 @@ out of `lunar/settings.json` and appearance exports.
 
 ## Traffic statistics
 
+### Subscription usage
+
+Open `lunar-settings vpn statistics`. The selector initially follows the
+configured server's subscription, falling back to the first saved subscription.
+Selecting another subscription here only changes the report. **Refresh**
+updates that subscription's server list and usage together. Opening the page
+makes no provider request. Refresh existing subscriptions once to get a
+first reading. The last update time is local. Usage may include other devices.
+
+On HTTPS import and refresh, Lunar reads `Subscription-Userinfo` from the
+same response as the servers. The optional profile field `userInfo` stores
+only `upload`, `download`, `total` (bytes), `expire` and `reset` (Unix
+seconds) under the existing profile encryption policy. No migration is needed.
+**Traffic used** sums both directions when both are available. **Traffic
+remaining** stops at zero. Subscription units are decimal (GB); local counters
+use binary units (GiB). Explicit `total=0` means **Unlimited** and `expire=0`
+means **Never expires**. **Active until** comes from `expire`. **Quota reset**
+appears only for an explicit `reset` timestamp, a provider extension. Lunar
+does not infer a monthly cycle from expiration or interpret day counts as dates.
+
+Missing, invalid or duplicate fields are unknown (—). Some providers send
+`upload=0` as a placeholder while tracking only downloads; when `download` is
+positive, Lunar shows that upload as unknown (—). A successful response
+without usable statistics clears the old snapshot and shows **Statistics
+unavailable**. A failed refresh keeps the last snapshot with a warning.
+Removing a subscription removes its snapshot. Clearing local daily totals
+has no effect on provider data.
+
+### Current session
+
 The Lunar panel starts one `xray-servers traffic watch` child for all screens
-when the VPN CLI is installed. It reads Linux RX and TX byte counters from
+when the VPN CLI is installed. By default it reads Linux RX and TX counters from
 the configured Xray TUN once a second. This includes all traffic through
 that device and excludes bypass traffic. Sampling needs no subscription,
 keyring access, network request or system helper change. It does not check
 tunnel health. The graph interpolates between measurements; peaks are based
 on measured intervals.
 
+For a local template that already enables `api.services: ["StatsService"]`
+with `api.listen` on `127.0.0.1` or `[::1]`, the sampler prefers the Xray
+Stats API. This requires `stats: {}`, a tagged TUN inbound and both
+`statsInboundUplink` and `statsInboundDownlink` in `policy.system`.
+Lunar never enables a listener itself. The installed `xray api statsquery`
+reads both counters without resetting them. Xray payload totals can differ
+from interface byte counts. A timeout, missing direction or invalid reply
+starts a fresh TUN baseline for the rest of the session. Reconnecting retries
+the API. The session total identifies the source.
+
 The private `$XDG_RUNTIME_DIR/lunar-vpn-traffic.json` snapshot contains only
-recent rates, counters, elapsed time, sample time and save status. The session
+recent rates, counters, source (`tun` or `xray`), elapsed time, sample time
+and save status. The session
 starts with the first observed counters. It restarts on a panel process restart,
 runtime configuration replacement, TUN replacement, counter reset or loss of
 the interface. A missing panel or unavailable counters leave the live graph

@@ -598,7 +598,9 @@ def profile_id_from_url(url: str) -> str:
     return "sub-" + hashlib.sha256(url.encode()).hexdigest()[:8]
 
 
-def _new_subscription_profile(name: str, url: str, nodes: list[dict]) -> dict:
+def _new_subscription_profile(
+    name: str, url: str, nodes: list[dict], user_info: dict | None = None
+) -> dict:
     return {
         "id": profile_id_from_url(url),
         "name": name or profile_name_from_url(url),
@@ -606,6 +608,7 @@ def _new_subscription_profile(name: str, url: str, nodes: list[dict]) -> dict:
         "url": url,
         "updated": _now(),
         "lastError": None,
+        "userInfo": _clean_user_info(user_info),
         "nodes": nodes,
     }
 
@@ -1102,12 +1105,57 @@ def traffic_history(action: str) -> None:
             _write_json(TRAFFIC_FILE, {"days": {}})
 
 
+def _stats_target(config: dict) -> tuple[str, str] | None:
+    """Use only an explicitly configured local StatsService and the TUN inbound."""
+    api = config.get("api")
+    if not isinstance(api, dict) or not isinstance(api.get("services"), list) or "StatsService" not in api["services"]:
+        return None
+    address = api.get("listen")
+    if not isinstance(address, str) or not re.fullmatch(r"(?:127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}", address):
+        return None
+    if int(address.rsplit(":", 1)[1]) > 65535:
+        return None
+    for inbound in config.get("inbounds") or []:
+        if isinstance(inbound, dict) and inbound.get("protocol") == "tun":
+            tag = inbound.get("tag")
+            if isinstance(tag, str) and tag:
+                return address, f"inbound>>>{tag}>>>traffic>>>"
+            break
+    return None
+
+
+def _stats_counters(address: str, prefix: str) -> tuple[int, int]:
+    """Read both directions in one non-resetting query. Protobuf omits zero values."""
+    result = subprocess.run(
+        ["xray", "api", "statsquery", "--server=" + address, "-timeout", "1", "-pattern", prefix],
+        capture_output=True, check=True, timeout=1.5,
+    )
+    data = json.loads(result.stdout)
+    if not isinstance(data, dict) or not isinstance(data.get("stat"), list):
+        raise ValueError("Missing Xray counters")
+    counters = {}
+    for entry in data["stat"]:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        if name in (prefix + "downlink", prefix + "uplink"):
+            value = str(entry.get("value", 0))
+            if not re.fullmatch(r"[0-9]{1,19}", value):
+                raise ValueError("Invalid Xray counter")
+            counters[name] = int(value)
+    if len(counters) != 2:
+        raise ValueError("Incomplete Xray counters")
+    return counters[prefix + "downlink"], counters[prefix + "uplink"]
+
+
 class _Traffic:
     """One sampler per desktop user, independent of panels and editor windows."""
 
     def __init__(self) -> None:
         self.config: tuple[int, int] | None = None
         self.interface: Path | None = None
+        self.stats_target: tuple[str, str] | None = None
+        self.use_stats = False
         self.previous: tuple[int, int, int, float] | None = None
         self.next_check = 0.0
         self.session: dict = {}
@@ -1121,7 +1169,9 @@ class _Traffic:
         if revision != self.config:
             self.config = revision
             self.previous = None
-            name = _tun_name(_current_config()) if revision else ""
+            config = _current_config() if revision else {}
+            self.stats_target = _stats_target(config)
+            name = _tun_name(config)
             self.interface = NET_DIR / name if name else None
         device = self.interface
         if not device or not (device / "tun_flags").is_file():
@@ -1131,11 +1181,22 @@ class _Traffic:
             if not _service_active():
                 return None
             self.next_check = time.monotonic() + 15
-        rx = int((device / "statistics/rx_bytes").read_text())
-        tx = int((device / "statistics/tx_bytes").read_text())
+        if not self.previous or self.previous[0] != index:
+            self.use_stats = bool(self.stats_target)
+        counters = None
+        if self.use_stats and self.stats_target:
+            try:
+                counters = _stats_counters(*self.stats_target)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                # Never subtract one source from another. Retry on the next session.
+                self.previous = None
+                self.use_stats = False
+        if counters is None:
+            counters = (int((device / "statistics/rx_bytes").read_text()),
+                        int((device / "statistics/tx_bytes").read_text()))
         if int((device / "ifindex").read_text()) != index:
             return None
-        return index, rx, tx
+        return index, *counters
 
     def sample(self, counters: tuple[int, int, int] | None, now: float, today: date) -> None:
         old = self.previous
@@ -1145,7 +1206,8 @@ class _Traffic:
             return
         index, rx, tx = counters
         if not old or index != old[0] or rx < old[1] or tx < old[2] or now <= old[3]:
-            self.session = {"down": [0], "up": [0], "rx": 0, "tx": 0, "ms": 0,
+            self.session = {"source": "xray" if self.use_stats else "tun",
+                            "down": [0], "up": [0], "rx": 0, "tx": 0, "ms": 0,
                             "peakDown": 0, "peakUp": 0}
             return
         elapsed = now - old[3]
@@ -1331,7 +1393,43 @@ def get_hwid(url: str) -> str:
         return value
 
 
-def fetch_subscription(url: str, timeout: int = 30) -> bytes:
+_USERINFO_FIELDS = ("upload", "download", "total", "expire", "reset")
+_MAX_USERINFO_BYTES = 2**63 - 1
+_MIN_TIMESTAMP = 946684800  # 2000-01-01T00:00:00Z
+_MAX_TIMESTAMP = 253402300799  # 9999-12-31T23:59:59Z
+
+
+def _clean_user_info(value: object) -> dict[str, int] | None:
+    """Keep only provider counters and Unix dates, including explicit unlimited values."""
+    if not isinstance(value, dict):
+        return None
+    clean: dict[str, int] = {}
+    for key in _USERINFO_FIELDS:
+        number = value.get(key)
+        if type(number) is not int:
+            continue
+        if key in ("expire", "reset"):
+            if not (_MIN_TIMESTAMP <= number <= _MAX_TIMESTAMP or (key == "expire" and number == 0)):
+                continue
+        elif not 0 <= number <= _MAX_USERINFO_BYTES:
+            continue
+        clean[key] = number
+    return clean or None
+
+
+def _parse_user_info(raw: str | None) -> dict[str, int] | None:
+    """Ignore ambiguous fields, including duplicates across multiple headers."""
+    values: dict[str, int | None] = {}
+    for part in re.split(r"[;,]", raw or ""):
+        key, separator, value = part.partition("=")
+        key = key.strip().lower()
+        if separator and key in _USERINFO_FIELDS:
+            text = value.strip()
+            values[key] = int(text) if key not in values and re.fullmatch(r"[0-9]{1,19}", text) else None
+    return _clean_user_info(values)
+
+
+def _fetch_subscription(url: str, timeout: int = 30) -> tuple[bytes, str | None]:
     headers = {
         "User-Agent": "Lunar-VPN/0.6.0",
         "x-hwid": get_hwid(url),
@@ -1351,6 +1449,7 @@ def fetch_subscription(url: str, timeout: int = 30) -> bytes:
                 raise RuntimeError(
                     f"Subscription server returned HTTP {response.status}."
                 )
+            userinfo = ";".join(response.headers.get_all("Subscription-Userinfo") or [])
     except HTTPError as exc:
         raise RuntimeError(f"Subscription request failed: HTTP {exc.code}.") from None
     except (URLError, OSError, ValueError):
@@ -1358,7 +1457,12 @@ def fetch_subscription(url: str, timeout: int = 30) -> bytes:
 
     if not body.strip():
         raise RuntimeError("Subscription server returned an empty response.")
-    return body
+    return body, userinfo
+
+
+def fetch_subscription(url: str, timeout: int = 30) -> bytes:
+    """Fetch a subscription payload as bytes for the legacy CLI."""
+    return _fetch_subscription(url, timeout)[0]
 
 
 def nodes_from_payload(text: str) -> list[dict]:
@@ -1401,13 +1505,13 @@ def nodes_from_payload(text: str) -> list[dict]:
     return nodes_from_links(links)
 
 
-def _download(url: str) -> list[dict]:
-    body = fetch_subscription(url)
+def _download(url: str) -> tuple[list[dict], dict | None]:
+    body, userinfo_header = _fetch_subscription(url)
     try:
         text = body.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise RuntimeError(f"Subscription is not UTF-8 text: {exc}") from None
-    return nodes_from_payload(text)
+    return nodes_from_payload(text), _parse_user_info(userinfo_header)
 
 
 # ---------------------------------------------------------------- mutations
@@ -1480,7 +1584,7 @@ def add_subscription(url: str, name: str = "") -> dict:
     url = url.strip()
     if not url.startswith("https://"):
         raise RuntimeError("Only HTTPS subscription URLs are accepted.")
-    nodes = _download(url)
+    nodes, user_info = _download(url)
     profile_id = profile_id_from_url(url)
     with locked():
         data = _load_locked()
@@ -1488,12 +1592,13 @@ def add_subscription(url: str, name: str = "") -> dict:
             (item for item in data["profiles"] if item["id"] == profile_id), None
         )
         if existing is None:
-            profile = _new_subscription_profile(name, url, nodes)
+            profile = _new_subscription_profile(name, url, nodes, user_info)
             data["profiles"].append(profile)
         else:
             existing["name"] = name or existing["name"]
             existing["url"] = url
             existing["nodes"] = nodes
+            existing["userInfo"] = _clean_user_info(user_info)
             existing["updated"] = _now()
             existing["lastError"] = None
             profile = existing
@@ -1504,7 +1609,12 @@ def add_subscription(url: str, name: str = "") -> dict:
     return {"profile": profile["id"], "name": profile["name"], "nodes": len(nodes)}
 
 
-def _apply_refresh(profile_id: str, nodes: list[dict] | None, error: str | None) -> None:
+def _apply_refresh(
+    profile_id: str,
+    nodes: list[dict] | None,
+    error: str | None,
+    user_info: dict | None = None,
+) -> None:
     with locked():
         data = _load_locked()
         profile = _find_profile(data, profile_id)
@@ -1512,6 +1622,7 @@ def _apply_refresh(profile_id: str, nodes: list[dict] | None, error: str | None)
             profile["lastError"] = error[:300]
         else:
             profile["nodes"] = nodes or []
+            profile["userInfo"] = _clean_user_info(user_info)
             profile["updated"] = _now()
             profile["lastError"] = None
             active = data.get("active")
@@ -1527,11 +1638,11 @@ def refresh_profile(profile_id: str) -> dict:
     if profile.get("kind") != "subscription" or not profile.get("url"):
         raise ValueError(f"Profile is not a subscription: {profile_id}")
     try:
-        nodes = _download(profile["url"])
+        nodes, user_info = _download(profile["url"])
     except (OSError, RuntimeError, ValueError) as exc:
         _apply_refresh(profile_id, None, str(exc))
         raise
-    _apply_refresh(profile_id, nodes, None)
+    _apply_refresh(profile_id, nodes, None, user_info=user_info)
     return {"profile": profile_id, "nodes": len(nodes)}
 
 
@@ -1636,6 +1747,19 @@ def remove_node(profile_id: str, node_id: str) -> dict:
 # ------------------------------------------------------------------ public view
 
 
+def _public_user_info(profile: dict) -> dict | None:
+    if profile.get("kind") != "subscription":
+        return None
+    clean = _clean_user_info(profile.get("userInfo"))
+    if clean is None:
+        return None
+    if "upload" in clean and "download" in clean:
+        clean["used"] = clean["upload"] + clean["download"]
+        if clean.get("total"):
+            clean["remaining"] = max(0, clean["total"] - clean["used"])
+    return clean
+
+
 def public_state() -> dict:
     with locked():
         state = _load_locked()
@@ -1682,6 +1806,7 @@ def public_state() -> dict:
                 "kind": profile["kind"],
                 "updated": profile.get("updated"),
                 "lastError": "Refresh failed" if profile.get("lastError") else None,
+                "userInfo": _public_user_info(profile),
                 "nodes": [
                     {
                         "id": node["id"],

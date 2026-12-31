@@ -148,6 +148,9 @@ verification and remaining manual checks.
 
 ### VPN follow-up
 
+- [x] Separate provider quota, expiration and optional reset dates from local
+      session totals in Statistics. Support local Xray StatsService with TUN
+      fallback and preserve unknown values on incomplete provider responses.
 - [x] Serialize service commands with server switches, reject kill switch
       activation during a switch and keep emergency unlock available. Test
       missing TUN settings, concurrent disconnects and failed rollback.

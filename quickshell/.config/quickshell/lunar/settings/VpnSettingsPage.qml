@@ -270,7 +270,137 @@ ColumnLayout {
                 stats.saving = stats.readError
             }
         }
+        ColumnLayout {
+            id: quota
+            property string selectedId: ""
+            readonly property var subscriptions: vpn.profiles.filter(p => p.kind === "subscription")
+            readonly property var profile: subscriptions.find(p => p.id === selectedId)
+                ?? subscriptions.find(p => p.id === vpn.selection?.profile) ?? subscriptions[0] ?? null
+            readonly property var info: profile?.userInfo
+            readonly property bool metered: info?.total > 0 && Number.isFinite(info?.used)
+            Layout.fillWidth: true
+            spacing: 8
+
+            // Providers generally quote decimal GB. Local session counters use GiB.
+            function amount(bytes) {
+                if (!Number.isFinite(bytes)) return "—"
+                if (bytes >= 1e9) return I18n.decimal(bytes / 1e9) + " " + I18n.t("GB")
+                if (bytes >= 1e6) return I18n.decimal(bytes / 1e6) + " " + I18n.t("MB")
+                if (bytes >= 1e3) return I18n.decimal(bytes / 1e3) + " " + I18n.t("kB")
+                return bytes + " " + I18n.t("B")
+            }
+            function timestamp(seconds) {
+                return seconds > 0 ? new Date(seconds * 1000).toLocaleString(I18n.locale, "dd MMM yyyy hh:mm") : "—"
+            }
+            function uploadAmount(data) {
+                // Some providers send upload=0 as a placeholder when only downloads are tracked.
+                if (data?.upload === 0 && data?.download > 0) return "—"
+                return amount(data?.upload)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Hint {
+                    text: I18n.t("Subscription usage")
+                    font.bold: true
+                    color: Theme.text
+                    font.pixelSize: 14
+                }
+                ActionButton {
+                    visible: !!quota.profile
+                    enabled: vpn.ready && !vpn.busy
+                    text: I18n.t("Refresh")
+                    onClicked: vpn.refreshSubscriptions(quota.profile.id)
+                }
+            }
+            Choice {
+                visible: quota.subscriptions.length > 1
+                model: quota.subscriptions.map(p => p.name)
+                currentIndex: quota.subscriptions.findIndex(p => p.id === quota.profile?.id)
+                displayText: quota.profile?.name ?? ""
+                Accessible.name: I18n.t("Subscription")
+                onActivated: index => quota.selectedId = quota.subscriptions[index].id
+            }
+            Hint {
+                visible: quota.subscriptions.length === 1
+                text: quota.profile?.name ?? ""
+                color: Theme.text
+            }
+            Hint {
+                visible: !!quota.profile?.updated
+                text: I18n.t("Last updated") + " · " + (quota.profile?.updated
+                    ? new Date(quota.profile.updated).toLocaleString(I18n.locale, "dd MMM yyyy hh:mm") : "")
+            }
+            Hint {
+                visible: !!quota.profile?.lastError && !!quota.info
+                text: I18n.t("Refresh failed. Showing saved subscription data.")
+                color: Theme.warning
+            }
+            Hint {
+                visible: !quota.info
+                text: I18n.t("Statistics unavailable")
+            }
+            Controls.ProgressBar {
+                id: bar
+                visible: quota.metered
+                Layout.fillWidth: true
+                value: quota.metered ? Math.min(1, quota.info.used / quota.info.total) : 0
+                Accessible.name: I18n.t("Traffic used")
+                background: Rectangle { implicitHeight: 6; radius: 3; color: Theme.border }
+                contentItem: Item {
+                    Rectangle {
+                        height: parent.height
+                        width: parent.width * bar.visualPosition
+                        radius: 3
+                        color: bar.value >= 1 ? Theme.warning : Theme.accent
+                    }
+                }
+            }
+            GridLayout {
+                visible: !!quota.info
+                Layout.fillWidth: true
+                columns: width < 460 ? 2 : 3
+                uniformCellWidths: true
+                columnSpacing: 12
+                rowSpacing: 10
+                component Metric: ColumnLayout {
+                    id: cell
+                    required property string label
+                    required property string value
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Hint { text: cell.label; font.pixelSize: 11 }
+                    Hint { text: cell.value; color: Theme.text; font.bold: true }
+                }
+                Metric { label: I18n.t("Traffic used"); value: quota.amount(quota.info?.used) }
+                Metric {
+                    label: I18n.t("Traffic limit")
+                    value: quota.info?.total === 0 ? I18n.t("Unlimited") : quota.amount(quota.info?.total)
+                }
+                Metric {
+                    label: I18n.t("Traffic remaining")
+                    value: quota.info?.total === 0 ? I18n.t("Unlimited") : quota.amount(quota.info?.remaining)
+                }
+                Metric { label: I18n.t("Downloaded"); value: quota.amount(quota.info?.download) }
+                Metric { label: I18n.t("Uploaded"); value: quota.uploadAmount(quota.info) }
+                Metric {
+                    label: I18n.t("Active until")
+                    value: quota.info?.expire === 0 ? I18n.t("Never expires") : quota.timestamp(quota.info?.expire)
+                }
+                Metric {
+                    visible: quota.info?.reset > 0
+                    label: I18n.t("Quota reset")
+                    value: quota.timestamp(quota.info?.reset)
+                }
+            }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+        }
         Hint { text: I18n.t("Current session"); font.bold: true; color: Theme.text; font.pixelSize: 14 }
+        Hint {
+            visible: session.live
+            text: I18n.t("Session total") + " · " + session.formatBytes(session.downTotal + session.upTotal)
+                + " · " + (session.sample?.source === "xray" ? "Xray Stats API" : "TUN")
+        }
         Center.VpnTraffic {
             id: session
             active: stats.visible && vpn.running

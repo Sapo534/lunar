@@ -53,6 +53,7 @@ Scope {
                 vpnSection: probe.editorWindow?.vpnPage ? probe.editorWindow.testVpn.section : "",
                 vpnReady: probe.editorWindow?.testVpn.backend.ready,
                 vpnNotice: probe.editorWindow?.testVpn.backend.notice,
+                vpnProfiles: probe.editorWindow?.testVpn.backend.profiles.length,
                 lock: probe.editorWindow?.testVpn.backend.lockState,
                 encrypted: probe.editorWindow?.testVpn.backend.protectedProfiles,
                 showEndpoints: probe.editorWindow?.testVpn.backend.options.showEndpoints,
